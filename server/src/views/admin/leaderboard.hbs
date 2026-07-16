@@ -1,0 +1,36 @@
+{{> head}}
+<div class="layout">
+  {{> sidebar}}
+  <main class="content">
+    <div class="topbar"><h1>Leaderboard</h1></div>
+    <div class="page">
+      {{> flash}}
+
+      <div class="toolbar">
+        <a class="btn {{#if (eq scope 'week')}}primary{{/if}}" href="/admin/leaderboard?scope=week">This week</a>
+        <a class="btn {{#if (eq scope 'allTime')}}primary{{/if}}" href="/admin/leaderboard?scope=allTime">All time</a>
+        <span class="muted">{{number board.totalPlayers}} players (demo roster + real users)</span>
+      </div>
+
+      <div class="panel">
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th class="num" style="width:60px">Rank</th><th>Player</th><th class="num">Points</th></tr></thead>
+            <tbody>
+              {{#each board.entries}}
+              <tr>
+                <td class="num">{{this.rank}}</td>
+                <td>{{this.name}}{{#if this.isCurrentUser}} <span class="badge admin">you</span>{{/if}}</td>
+                <td class="num">{{number this.score}}</td>
+              </tr>
+              {{else}}
+              <tr><td colspan="3" class="empty">No players yet.</td></tr>
+              {{/each}}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+{{> foot}}

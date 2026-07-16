@@ -1,0 +1,44 @@
+{{> head}}
+<div class="layout">
+  {{> sidebar}}
+  <main class="content">
+    <div class="topbar">
+      <h1>Exercises</h1>
+      <a class="btn primary" href="/admin/exercises/new">+ New exercise</a>
+    </div>
+    <div class="page">
+      {{> flash}}
+
+      <form class="toolbar" method="get" action="/admin/exercises">
+        <input class="search" type="text" name="search" placeholder="Search by name…" value="{{search}}" />
+        <button class="btn" type="submit">Search</button>
+        {{#if search}}<a class="btn ghost" href="/admin/exercises">Clear</a>{{/if}}
+      </form>
+
+      <div class="panel">
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Name</th><th>Muscle groups</th><th class="num">Min</th><th>Scope</th><th></th></tr>
+            </thead>
+            <tbody>
+              {{#each exercises}}
+              <tr>
+                <td><a href="/admin/exercises/{{this.id}}">{{this.name}}</a></td>
+                <td><div class="tag-list">{{#each this.muscleGroups}}<span class="tag">{{this}}</span>{{/each}}</div></td>
+                <td class="num">{{this.durationMinutes}}</td>
+                <td><span class="badge global">library</span></td>
+                <td><a class="btn sm" href="/admin/exercises/{{this.id}}">Edit</a></td>
+              </tr>
+              {{else}}
+              <tr><td colspan="5" class="empty">No exercises match “{{search}}”.</td></tr>
+              {{/each}}
+            </tbody>
+          </table>
+        </div>
+      </div>
+      {{> pagination}}
+    </div>
+  </main>
+</div>
+{{> foot}}

@@ -1,0 +1,144 @@
+{{> head}}
+<div class="layout">
+  {{> sidebar}}
+  <main class="content">
+    <div class="topbar">
+      <h1>{{detail.user.displayName}}
+        <span class="badge {{detail.user.role}}">{{detail.user.role}}</span>
+        <span class="badge {{detail.user.status}}">{{detail.user.status}}</span>
+      </h1>
+      <a class="btn" href="/admin/users">← All users</a>
+    </div>
+    <div class="page">
+      {{> flash}}
+
+      <div class="cards">
+        <div class="card"><div class="label">Total XP</div><div class="value">{{number detail.stats.totalXp}}</div></div>
+        <div class="card"><div class="label">Leaderboard pts</div><div class="value">{{number detail.stats.totalScore}}</div><div class="sub">{{number detail.stats.weeklyScore}} this week</div></div>
+        <div class="card"><div class="label">Streak</div><div class="value">{{detail.stats.streak}}🔥</div></div>
+        <div class="card"><div class="label">Workouts</div><div class="value">{{detail.counts.workouts}}</div></div>
+        <div class="card"><div class="label">Sessions</div><div class="value">{{detail.counts.sessions}}</div></div>
+        <div class="card"><div class="label">Reminders</div><div class="value">{{detail.counts.reminders}}</div></div>
+      </div>
+
+      <div class="grid-2">
+        <div>
+          <div class="panel">
+            <div class="panel-head"><h2>Account</h2></div>
+            <div class="panel-body">
+              <dl class="kv">
+                <dt>ID</dt><dd style="font-family:monospace;font-size:12px">{{detail.user.id}}</dd>
+                <dt>Email</dt><dd>{{detail.user.email}}</dd>
+                <dt>Joined</dt><dd>{{formatDateTime detail.user.createdAt}}</dd>
+              </dl>
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-head"><h2>Manage</h2></div>
+            <div class="panel-body">
+              <div class="field">
+                <label>Role</label>
+                <form class="row" method="post" action="/admin/users/{{detail.user.id}}/role">
+                  <select name="role">
+                    <option value="user" {{#if (eq detail.user.role 'user')}}selected{{/if}}>user</option>
+                    <option value="admin" {{#if (eq detail.user.role 'admin')}}selected{{/if}}>admin</option>
+                  </select>
+                  <button class="btn" type="submit" {{#if isSelf}}disabled title="You cannot change your own role."{{/if}}>Update role</button>
+                </form>
+              </div>
+
+              <div class="field">
+                <label>Status</label>
+                <form class="row" method="post" action="/admin/users/{{detail.user.id}}/status">
+                  <select name="status">
+                    <option value="active" {{#if (eq detail.user.status 'active')}}selected{{/if}}>active</option>
+                    <option value="suspended" {{#if (eq detail.user.status 'suspended')}}selected{{/if}}>suspended</option>
+                  </select>
+                  <button class="btn" type="submit" {{#if isSelf}}disabled title="You cannot change your own status."{{/if}}>Update status</button>
+                </form>
+              </div>
+
+              <div class="field">
+                <label>Reset password</label>
+                <form class="row" method="post" action="/admin/users/{{detail.user.id}}/password">
+                  <input type="password" name="password" placeholder="New password (min 8 chars)" minlength="8" required />
+                  <button class="btn" type="submit">Set password</button>
+                </form>
+              </div>
+
+              <div class="field" style="margin-top:20px;padding-top:16px;border-top:1px solid var(--line)">
+                <label>Danger zone</label>
+                <form method="post" action="/admin/users/{{detail.user.id}}/delete" onsubmit="return confirm('Permanently delete this user and all their data?');">
+                  <button class="btn danger" type="submit" {{#if isSelf}}disabled title="You cannot delete your own account."{{/if}}>Delete user</button>
+                  <span class="hint">Removes the account, workouts, sessions and reminders.</span>
+                </form>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <div class="panel">
+            <div class="panel-head"><h2>Workouts ({{detail.counts.workouts}})</h2></div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Name</th><th class="num">Exercises</th><th class="num">Min</th></tr></thead>
+                <tbody>
+                  {{#each detail.workouts}}
+                  <tr><td>{{this.name}}</td><td class="num">{{this.exercises.length}}</td><td class="num">{{this.durationMinutes}}</td></tr>
+                  {{else}}
+                  <tr><td colspan="3" class="empty">No workouts.</td></tr>
+                  {{/each}}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-head"><h2>Recent sessions</h2></div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Exercise</th><th class="num">Min</th><th class="num">XP</th><th>When</th></tr></thead>
+                <tbody>
+                  {{#each detail.recentSessions}}
+                  <tr>
+                    <td>{{this.exerciseName}} <span class="badge {{this.status}}">{{this.status}}</span></td>
+                    <td class="num">{{secondsToMinutes this.actualSeconds}}</td>
+                    <td class="num">{{this.xp}}</td>
+                    <td class="muted">{{formatDateTime this.completedAt}}</td>
+                  </tr>
+                  {{else}}
+                  <tr><td colspan="4" class="empty">No sessions.</td></tr>
+                  {{/each}}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-head"><h2>Reminder plans</h2></div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Label</th><th>Every</th><th>Window</th><th>On</th></tr></thead>
+                <tbody>
+                  {{#each detail.reminders}}
+                  <tr>
+                    <td>{{this.label}} {{#unless this.enabled}}<span class="badge stopped">off</span>{{/unless}}</td>
+                    <td>{{this.intervalMinutes}}m</td>
+                    <td>{{this.startTime}}–{{this.endTime}}</td>
+                    <td class="muted">{{weekdays this.days}}</td>
+                  </tr>
+                  {{else}}
+                  <tr><td colspan="4" class="empty">No reminders.</td></tr>
+                  {{/each}}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+{{> foot}}

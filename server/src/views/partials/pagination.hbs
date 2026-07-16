@@ -1,0 +1,15 @@
+{{#if (gt totalPages 1)}}
+<div class="pagination">
+  <span class="muted">Page {{page}} of {{totalPages}} · {{number total}} total</span>
+  {{#if prevPage}}
+    <a class="btn sm" href="?{{#if search}}search={{search}}&{{/if}}page={{prevPage}}">← Prev</a>
+  {{else}}
+    <span class="btn sm ghost muted">← Prev</span>
+  {{/if}}
+  {{#if nextPage}}
+    <a class="btn sm" href="?{{#if search}}search={{search}}&{{/if}}page={{nextPage}}">Next →</a>
+  {{else}}
+    <span class="btn sm ghost muted">Next →</span>
+  {{/if}}
+</div>
+{{/if}}

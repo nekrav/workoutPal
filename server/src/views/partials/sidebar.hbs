@@ -1,0 +1,16 @@
+<aside class="sidebar">
+  <div class="brand">💪 WorkoutPal</div>
+  <nav>
+    <a href="/admin" class="{{#if (eq active 'dashboard')}}active{{/if}}">Dashboard</a>
+    <a href="/admin/users" class="{{#if (eq active 'users')}}active{{/if}}">Users</a>
+    <a href="/admin/exercises" class="{{#if (eq active 'exercises')}}active{{/if}}">Exercises</a>
+    <a href="/admin/leaderboard" class="{{#if (eq active 'leaderboard')}}active{{/if}}">Leaderboard</a>
+  </nav>
+  <div class="sidebar-foot">
+    <div class="me">{{admin.displayName}}</div>
+    <div class="email">{{admin.email}}</div>
+    <form method="post" action="/admin/logout">
+      <button type="submit" class="btn sm" style="width:100%">Sign out</button>
+    </form>
+  </div>
+</aside>

@@ -1,0 +1,76 @@
+{{> head}}
+<div class="layout">
+  {{> sidebar}}
+  <main class="content">
+    <div class="topbar">
+      <h1>{{#if isNew}}New exercise{{else}}Edit exercise{{/if}}</h1>
+      <a class="btn" href="/admin/exercises">← All exercises</a>
+    </div>
+    <div class="page">
+      {{> flash}}
+
+      <div class="panel" style="max-width:720px">
+        <div class="panel-body">
+          <form method="post" action="{{#if isNew}}/admin/exercises{{else}}/admin/exercises/{{exercise.id}}{{/if}}">
+            <div class="field">
+              <label for="name">Name</label>
+              <input type="text" id="name" name="name" value="{{exercise.name}}" required />
+            </div>
+
+            <div class="field">
+              <label for="description">Description</label>
+              <textarea id="description" name="description">{{exercise.description}}</textarea>
+            </div>
+
+            <div class="field">
+              <label for="steps">Steps</label>
+              <textarea id="steps" name="steps" placeholder="One step per line">{{joinLines exercise.steps}}</textarea>
+              <div class="hint">One step per line.</div>
+            </div>
+
+            <div class="row">
+              <div class="field">
+                <label for="durationMinutes">Duration (minutes)</label>
+                <input type="number" id="durationMinutes" name="durationMinutes" min="0" value="{{#if exercise}}{{exercise.durationMinutes}}{{else}}6{{/if}}" />
+              </div>
+              <div class="field">
+                <label for="equipment">Equipment</label>
+                <input type="text" id="equipment" name="equipment" value="{{joinComma exercise.equipment}}" placeholder="comma,separated" />
+                <div class="hint">Comma-separated.</div>
+              </div>
+            </div>
+
+            <div class="field">
+              <label for="muscleGroups">Muscle groups</label>
+              <select id="muscleGroups" name="muscleGroups" multiple>
+                {{#each muscleGroups}}
+                <option value="{{this}}" {{#if (includes ../exercise.muscleGroups this)}}selected{{/if}}>{{this}}</option>
+                {{/each}}
+              </select>
+              <div class="hint">Hold ⌘/Ctrl to select multiple.</div>
+            </div>
+
+            <div class="field">
+              <label for="notes">Notes</label>
+              <textarea id="notes" name="notes">{{exercise.notes}}</textarea>
+            </div>
+
+            <div class="row" style="justify-content:space-between">
+              <button class="btn primary" type="submit">{{#if isNew}}Create exercise{{else}}Save changes{{/if}}</button>
+            </div>
+          </form>
+        </div>
+      </div>
+
+      {{#unless isNew}}
+      <form class="panel" style="max-width:720px" method="post" action="/admin/exercises/{{exercise.id}}/delete" onsubmit="return confirm('Delete this exercise? Workouts referencing it will lose the slot.');">
+        <div class="panel-body" style="display:flex;align-items:center;justify-content:space-between;gap:16px">
+          <div><strong>Delete this exercise</strong><div class="hint">Cannot be undone.</div></div>
+          <button class="btn danger" type="submit">Delete</button>
+        </div>
+      </form>
+      {{/unless}}
+    </div>
+  </main>
+</div>
+{{> foot}}

@@ -1,0 +1,86 @@
+{{> head}}
+<div class="layout">
+  {{> sidebar}}
+  <main class="content">
+    <div class="topbar"><h1>Dashboard</h1></div>
+    <div class="page">
+      {{> flash}}
+
+      <div class="cards">
+        <div class="card">
+          <div class="label">Users</div>
+          <div class="value">{{number stats.users}}</div>
+          <div class="sub">{{number stats.admins}} admin{{#unless (eq stats.admins 1)}}s{{/unless}}</div>
+        </div>
+        <div class="card">
+          <div class="label">Exercises</div>
+          <div class="value">{{number stats.exercises}}</div>
+          <div class="sub">{{number stats.globalExercises}} in shared library</div>
+        </div>
+        <div class="card">
+          <div class="label">Workouts</div>
+          <div class="value">{{number stats.workouts}}</div>
+        </div>
+        <div class="card">
+          <div class="label">Sessions</div>
+          <div class="value">{{number stats.sessions}}</div>
+        </div>
+        <div class="card">
+          <div class="label">Reminder plans</div>
+          <div class="value">{{number stats.reminders}}</div>
+        </div>
+        <div class="card">
+          <div class="label">Total XP</div>
+          <div class="value">{{number stats.totalXp}}</div>
+          <div class="sub">{{number stats.totalScore}} leaderboard pts</div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="panel">
+          <div class="panel-head"><h2>Newest users</h2><a href="/admin/users">View all →</a></div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Name</th><th>Email</th><th>Joined</th></tr></thead>
+              <tbody>
+                {{#each stats.recentUsers}}
+                <tr>
+                  <td><a href="/admin/users/{{this.id}}">{{this.displayName}}</a>
+                    {{#if (eq this.role 'admin')}}<span class="badge admin">admin</span>{{/if}}</td>
+                  <td class="muted">{{this.email}}</td>
+                  <td class="muted">{{formatDate this.createdAt}}</td>
+                </tr>
+                {{else}}
+                <tr><td colspan="3" class="empty">No users yet.</td></tr>
+                {{/each}}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head"><h2>Recent sessions</h2></div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Athlete</th><th>Exercise</th><th class="num">Min</th><th>When</th></tr></thead>
+              <tbody>
+                {{#each stats.recentSessions}}
+                <tr>
+                  <td>{{#if this.owner}}<a href="/admin/users/{{this.owner.id}}">{{this.owner.displayName}}</a>{{else}}<span class="muted">—</span>{{/if}}</td>
+                  <td>{{this.exerciseName}}
+                    <span class="badge {{this.status}}">{{this.status}}</span></td>
+                  <td class="num">{{secondsToMinutes this.actualSeconds}}</td>
+                  <td class="muted">{{formatDateTime this.completedAt}}</td>
+                </tr>
+                {{else}}
+                <tr><td colspan="4" class="empty">No sessions logged yet.</td></tr>
+                {{/each}}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+{{> foot}}

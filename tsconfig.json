@@ -1,0 +1,4 @@
+{
+  "extends": "@tsconfig/react-native/tsconfig.json",
+  "exclude": ["server", "node_modules", "ios/Pods"]
+}
