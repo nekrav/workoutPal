@@ -63,6 +63,10 @@ export class ExercisesService {
       muscleGroups: dto.muscleGroups ?? [],
       equipment: dto.equipment ?? [],
       notes: dto.notes ?? null,
+      difficultyLevel: dto.difficultyLevel ?? null,
+      regressionId: dto.regressionId ?? null,
+      progressionId: dto.progressionId ?? null,
+      contraindications: dto.contraindications ?? null,
       ownerId: userId,
     });
     return toExerciseDto(await this.exercises.save(entity));
@@ -165,6 +169,10 @@ export class ExercisesService {
       muscleGroups: dto.muscleGroups ?? [],
       equipment: dto.equipment ?? [],
       notes: dto.notes ?? null,
+      difficultyLevel: dto.difficultyLevel ?? null,
+      regressionId: dto.regressionId ?? null,
+      progressionId: dto.progressionId ?? null,
+      contraindications: dto.contraindications ?? null,
       ownerId: null,
     });
     return this.exercises.save(entity);
@@ -190,5 +198,12 @@ export class ExercisesService {
     if (dto.muscleGroups !== undefined) entity.muscleGroups = dto.muscleGroups;
     if (dto.equipment !== undefined) entity.equipment = dto.equipment;
     if (dto.notes !== undefined) entity.notes = dto.notes ?? null;
+    if (dto.difficultyLevel !== undefined)
+      entity.difficultyLevel = dto.difficultyLevel;
+    if (dto.regressionId !== undefined) entity.regressionId = dto.regressionId;
+    if (dto.progressionId !== undefined)
+      entity.progressionId = dto.progressionId;
+    if (dto.contraindications !== undefined)
+      entity.contraindications = dto.contraindications;
   }
 }

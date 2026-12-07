@@ -1,7 +1,7 @@
 import {AUTH_BASE_URL, USE_MOCK_BACKEND, loadSessionToken} from './authApi';
 
 /**
- * Leaderboards for api.workoutpal.com. Real endpoint (when the backend ships):
+ * Leaderboards for siteclinch.com/demos/repbreak. Real endpoint (when the backend ships):
  *   GET /v1/leaderboard?scope=week|allTime   (Authorization: Bearer <token>)
  *     -> { entries: [...], currentUserEntry, totalPlayers }
  * Ranking is server-authoritative there. Until then, a fixed roster of demo
@@ -12,6 +12,7 @@ import {AUTH_BASE_URL, USE_MOCK_BACKEND, loadSessionToken} from './authApi';
 export type LeaderboardScope = 'week' | 'allTime';
 
 export type LeaderboardEntry = {
+  playerId?: string;
   rank: number;
   name: string;
   score: number;
@@ -19,6 +20,7 @@ export type LeaderboardEntry = {
 };
 
 export type Leaderboard = {
+  canModerate?: boolean;
   scope: LeaderboardScope;
   entries: LeaderboardEntry[];
   currentUserEntry: LeaderboardEntry | null;
@@ -152,16 +154,6 @@ export async function fetchLeaderboard({
     ...(token ? {Authorization: `Bearer ${token}`} : {}),
   };
 
-  if (isSignedIn) {
-    await fetch(`${AUTH_BASE_URL}/v1/leaderboard/scores`, {
-      method: 'POST',
-      headers,
-      body: JSON.stringify(
-        buildLeaderboardSubmission({scope, score: userScore}),
-      ),
-    });
-  }
-
   const response = await fetch(
     `${AUTH_BASE_URL}/v1/leaderboard?scope=${scope}`,
     {headers},
@@ -172,4 +164,43 @@ export async function fetchLeaderboard({
   }
 
   return (await response.json()) as Leaderboard;
+}
+
+export type BlockedLeaderboardPlayer = {playerId: string; name: string};
+
+async function moderationRequest(path: string, method: string) {
+  const token = await loadSessionToken();
+  if (!token || USE_MOCK_BACKEND) {
+    throw new Error(
+      'Sign in to your online account to manage leaderboard players.',
+    );
+  }
+  const response = await fetch(`${AUTH_BASE_URL}/v1/leaderboard/${path}`, {
+    method,
+    headers: {Authorization: `Bearer ${token}`},
+  });
+  if (!response.ok) {
+    throw new Error(
+      'Could not update leaderboard preferences. Please try again.',
+    );
+  }
+  return response;
+}
+
+export async function moderateLeaderboardPlayer(
+  playerId: string,
+  action: 'report' | 'block' | 'unblock',
+): Promise<void> {
+  const endpoint = action === 'report' ? 'report' : 'block';
+  await moderationRequest(
+    `players/${encodeURIComponent(playerId)}/${endpoint}`,
+    action === 'report' ? 'POST' : action === 'block' ? 'PUT' : 'DELETE',
+  );
+}
+
+export async function fetchBlockedLeaderboardPlayers(): Promise<
+  BlockedLeaderboardPlayer[]
+> {
+  const response = await moderationRequest('blocked-players', 'GET');
+  return response.json();
 }

@@ -22,6 +22,7 @@ import { Roles } from '../common/decorators/roles.decorator';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../common/guards/roles.guard';
 import { UsersService } from '../users/users.service';
+import { SyncService } from '../sync/sync.service';
 import {
   AdminUserDto,
   ResetPasswordDto,
@@ -39,7 +40,19 @@ import {
 @Roles('admin')
 @Controller('v1/admin/users')
 export class AdminUsersController {
-  constructor(private readonly users: UsersService) {}
+  constructor(
+    private readonly users: UsersService,
+    private readonly sync: SyncService,
+  ) {}
+
+  @Get(':id/workout-data')
+  @ApiOperation({
+    summary: 'Read the latest mobile plans, preferences and progress.',
+  })
+  async workoutData(@Param('id') id: string) {
+    await this.users.getByIdOrFail(id);
+    return this.sync.get(id);
+  }
 
   @Get()
   @ApiOperation({ summary: 'List/search users (paginated).' })
@@ -63,7 +76,7 @@ export class AdminUsersController {
   }
 
   @Get(':id')
-  @ApiOperation({ summary: 'Fetch a single user.' })
+  @ApiOperation({ summary: 'Fetch one user.' })
   async get(@Param('id') id: string): Promise<AdminUserDto> {
     return AdminUserDto.from(await this.users.getByIdOrFail(id));
   }
@@ -92,6 +105,19 @@ export class AdminUsersController {
       throw new ForbiddenException('You cannot suspend your own account.');
     }
     return AdminUserDto.from(await this.users.updateStatus(id, dto.status));
+  }
+
+  @Post(':id/verify-email')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary:
+      "Mark a user's email as verified without the link (support path). Idempotent.",
+  })
+  async verifyEmail(@Param('id') id: string): Promise<AdminUserDto> {
+    const user = await this.users.getByIdOrFail(id);
+    return AdminUserDto.from(
+      await this.users.markEmailVerified(user, new Date()),
+    );
   }
 
   @Post(':id/reset-password')

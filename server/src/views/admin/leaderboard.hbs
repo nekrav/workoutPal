@@ -9,7 +9,7 @@
       <div class="toolbar">
         <a class="btn {{#if (eq scope 'week')}}primary{{/if}}" href="/admin/leaderboard?scope=week">This week</a>
         <a class="btn {{#if (eq scope 'allTime')}}primary{{/if}}" href="/admin/leaderboard?scope=allTime">All time</a>
-        <span class="muted">{{number board.totalPlayers}} players (demo roster + real users)</span>
+        <span class="muted">{{number board.totalPlayers}} players (active accounts with a verified email)</span>
       </div>
 
       <div class="panel">

@@ -2,6 +2,8 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
   ArrayNotEmpty,
+  ArrayMaxSize,
+  MaxLength,
   IsArray,
   IsIn,
   IsInt,
@@ -51,4 +53,27 @@ export class CreateExerciseDto {
   @IsOptional()
   @IsString()
   notes?: string;
+  @ApiPropertyOptional({ enum: ['beginner', 'intermediate', 'advanced'] })
+  @IsOptional()
+  @IsIn(['beginner', 'intermediate', 'advanced'])
+  difficultyLevel?: 'beginner' | 'intermediate' | 'advanced';
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MinLength(1)
+  @MaxLength(128)
+  regressionId?: string;
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MinLength(1)
+  @MaxLength(128)
+  progressionId?: string;
+  @ApiPropertyOptional({ type: [String] })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(100)
+  @IsString({ each: true })
+  @MaxLength(1000, { each: true })
+  contraindications?: string[];
 }

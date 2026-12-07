@@ -1,9 +1,12 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 export type LeaderboardScope = 'week' | 'allTime';
 
 /** Mirrors the mobile `LeaderboardEntry`. */
 export class LeaderboardEntryDto {
+  @ApiPropertyOptional()
+  playerId?: string;
+
   @ApiProperty()
   rank!: number;
 
@@ -19,6 +22,9 @@ export class LeaderboardEntryDto {
 
 /** Mirrors the mobile `Leaderboard`. */
 export class LeaderboardDto {
+  @ApiPropertyOptional()
+  canModerate?: boolean;
+
   @ApiProperty({ enum: ['week', 'allTime'] })
   scope!: LeaderboardScope;
 

@@ -4,13 +4,19 @@ import {Pressable, ScrollView, StyleSheet, Text, View} from 'react-native';
 import {Pill} from '../components/Pill';
 import type {DayActivity, SessionLog} from '../models';
 import type {GamificationSummary} from '../services/gamification';
-import type {PremiumFeatureAccess} from '../services/premium';
+
 import type {WeekDayOverview} from '../services/stats';
 import {
   buildWorkoutDayDetail,
   buildWorkoutHistoryCalendar,
 } from '../services/workoutHistory';
-import {colors, radii, spacing, type} from '../theme';
+import {
+  useThemedStyles,
+  type ThemeColors,
+  radii,
+  spacing,
+  type,
+} from '../theme';
 import {formatCountdown} from '../utils/format';
 
 type StatsScreenProps = {
@@ -25,7 +31,7 @@ type StatsScreenProps = {
   recentSessions: SessionLog[];
   dailyGoal: number;
   gamification: GamificationSummary;
-  deepStatsAccess: PremiumFeatureAccess;
+
   signedIn: boolean;
   onChangeDailyGoal: (goal: number) => void;
   onOpenLeaderboard: () => void;
@@ -46,12 +52,14 @@ export function StatsScreen({
   recentSessions,
   dailyGoal,
   gamification,
-  deepStatsAccess,
+
   signedIn,
   onChangeDailyGoal,
   onOpenLeaderboard,
 }: StatsScreenProps): JSX.Element {
+  const styles = useThemedStyles(createStyles);
   const [selectedDateKey, setSelectedDateKey] = useState(todayKey);
+  const [overviewExpanded, setOverviewExpanded] = useState(true);
   const calendarDays = useMemo(
     () => buildWorkoutHistoryCalendar({todayKey, dayActivity, dailyGoal}),
     [todayKey, dayActivity, dailyGoal],
@@ -72,6 +80,41 @@ export function StatsScreen({
       contentContainerStyle={styles.content}
       showsVerticalScrollIndicator={false}>
       <Text style={styles.title}>Your progress</Text>
+
+      <View style={styles.overview} testID="progress-overview">
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Progress overview"
+          accessibilityState={{expanded: overviewExpanded}}
+          accessibilityHint="Show or hide your XP, breaks, minutes and streak"
+          onPress={() => setOverviewExpanded(expanded => !expanded)}
+          style={styles.overviewHeader}>
+          <Text style={styles.overviewTitle}>Progress overview</Text>
+          <Text style={styles.overviewChevron} accessible={false}>
+            {overviewExpanded ? '▾' : '▸'}
+          </Text>
+        </Pressable>
+        {overviewExpanded ? (
+          <View style={styles.tileGrid}>
+            <View style={[styles.tile, styles.tileGold]}>
+              <Text style={styles.tileValue}>⚡ {totalXp}</Text>
+              <Text style={styles.tileLabel}>Total XP</Text>
+            </View>
+            <View style={[styles.tile, styles.tileGreen]}>
+              <Text style={styles.tileValue}>✅ {totalSessions}</Text>
+              <Text style={styles.tileLabel}>Breaks done</Text>
+            </View>
+            <View style={[styles.tile, styles.tileBlue]}>
+              <Text style={styles.tileValue}>⏱ {totalMinutes}</Text>
+              <Text style={styles.tileLabel}>Minutes moved</Text>
+            </View>
+            <View style={[styles.tile, styles.tileRed]}>
+              <Text style={styles.tileValue}>🔥 {streak}</Text>
+              <Text style={styles.tileLabel}>Day streak</Text>
+            </View>
+          </View>
+        ) : null}
+      </View>
 
       <Pressable
         accessibilityRole="button"
@@ -231,9 +274,6 @@ export function StatsScreen({
           {gamification.rank.currentLevelXp}/{gamification.rank.nextLevelXp} XP
           to next level
         </Text>
-        {!deepStatsAccess.allowed ? (
-          <Text style={styles.premiumHint}>{deepStatsAccess.label}</Text>
-        ) : null}
       </View>
 
       <View style={styles.questCard}>
@@ -267,25 +307,6 @@ export function StatsScreen({
         <Text style={styles.shieldText}>
           🛡 {gamification.streakShield.message}
         </Text>
-      </View>
-
-      <View style={styles.tileGrid}>
-        <View style={[styles.tile, styles.tileGold]}>
-          <Text style={styles.tileValue}>⚡ {totalXp}</Text>
-          <Text style={styles.tileLabel}>Total XP</Text>
-        </View>
-        <View style={[styles.tile, styles.tileGreen]}>
-          <Text style={styles.tileValue}>✅ {totalSessions}</Text>
-          <Text style={styles.tileLabel}>Breaks done</Text>
-        </View>
-        <View style={[styles.tile, styles.tileBlue]}>
-          <Text style={styles.tileValue}>⏱ {totalMinutes}</Text>
-          <Text style={styles.tileLabel}>Minutes moved</Text>
-        </View>
-        <View style={[styles.tile, styles.tileRed]}>
-          <Text style={styles.tileValue}>🔥 {streak}</Text>
-          <Text style={styles.tileLabel}>Day streak</Text>
-        </View>
       </View>
 
       <Text style={styles.sectionTitle}>Daily goal</Text>
@@ -335,481 +356,500 @@ export function StatsScreen({
   );
 }
 
-const styles = StyleSheet.create({
-  content: {
-    paddingBottom: 140,
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.lg,
-  },
-  title: {
-    ...type.hero,
-    color: colors.text,
-    marginBottom: spacing.lg,
-  },
-  leaderboardTeaser: {
-    alignItems: 'center',
-    backgroundColor: colors.purpleSoft,
-    borderColor: colors.purple,
-    borderRadius: radii.lg,
-    borderWidth: 2,
-    flexDirection: 'row',
-    gap: spacing.md,
-    marginBottom: spacing.lg,
-    padding: spacing.lg,
-  },
-  leaderboardEmoji: {
-    fontSize: 28,
-  },
-  leaderboardBody: {
-    flex: 1,
-  },
-  leaderboardTitle: {
-    color: colors.text,
-    fontSize: 15,
-    fontWeight: '800',
-    marginBottom: 2,
-  },
-  leaderboardText: {
-    color: colors.textSecondary,
-    fontSize: 13,
-    fontWeight: '500',
-    lineHeight: 18,
-  },
-  leaderboardChevron: {
-    color: colors.textMuted,
-    fontSize: 24,
-    fontWeight: '800',
-  },
-  weekCard: {
-    borderColor: colors.border,
-    borderRadius: radii.lg,
-    borderWidth: 2,
-    marginBottom: spacing.lg,
-    padding: spacing.lg,
-  },
-  weekTitle: {
-    ...type.heading,
-    color: colors.text,
-    marginBottom: spacing.md,
-  },
-  weekRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-  },
-  weekDay: {
-    alignItems: 'center',
-    gap: spacing.xs,
-  },
-  weekDot: {
-    alignItems: 'center',
-    backgroundColor: colors.backgroundAlt,
-    borderColor: colors.border,
-    borderRadius: 999,
-    borderWidth: 2,
-    height: 36,
-    justifyContent: 'center',
-    width: 36,
-  },
-  weekDotActive: {
-    backgroundColor: colors.gold,
-    borderColor: colors.goldEdge,
-  },
-  weekDotToday: {
-    borderColor: colors.blue,
-  },
-  weekDotText: {
-    color: colors.textMuted,
-    fontSize: 14,
-    fontWeight: '900',
-  },
-  weekDotTextActive: {
-    color: colors.white,
-  },
-  weekDayLetter: {
-    color: colors.textMuted,
-    fontSize: 12,
-    fontWeight: '800',
-  },
-  weekDayLetterToday: {
-    color: colors.blue,
-  },
-  historyCard: {
-    backgroundColor: colors.backgroundAlt,
-    borderColor: colors.border,
-    borderRadius: radii.lg,
-    borderWidth: 2,
-    marginBottom: spacing.lg,
-    padding: spacing.lg,
-  },
-  historyHeaderRow: {
-    alignItems: 'center',
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginBottom: spacing.md,
-  },
-  historyEyebrow: {
-    color: colors.blueEdge,
-    fontSize: 11,
-    fontWeight: '900',
-    letterSpacing: 0.8,
-    marginBottom: 2,
-  },
-  historyTitle: {
-    color: colors.text,
-    fontSize: 18,
-    fontWeight: '900',
-  },
-  historyToday: {
-    color: colors.textMuted,
-    fontSize: 12,
-    fontWeight: '900',
-  },
-  calendarGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: spacing.xs,
-    marginBottom: spacing.md,
-  },
-  calendarDay: {
-    alignItems: 'center',
-    backgroundColor: colors.white,
-    borderColor: colors.border,
-    borderRadius: radii.md,
-    borderWidth: 2,
-    flexBasis: '12.1%',
-    flexGrow: 1,
-    minWidth: 38,
-    paddingVertical: spacing.xs,
-  },
-  calendarDayActive: {
-    backgroundColor: colors.primarySoft,
-    borderColor: colors.primary,
-  },
-  calendarDayGoalMet: {
-    backgroundColor: colors.goldSoft,
-    borderColor: colors.gold,
-  },
-  calendarDayToday: {
-    borderColor: colors.blue,
-  },
-  calendarDaySelected: {
-    borderColor: colors.purple,
-    borderWidth: 3,
-  },
-  calendarWeekday: {
-    color: colors.textMuted,
-    fontSize: 9,
-    fontWeight: '900',
-  },
-  calendarDate: {
-    color: colors.text,
-    fontSize: 13,
-    fontWeight: '900',
-  },
-  calendarCount: {
-    color: colors.textMuted,
-    fontSize: 11,
-    fontWeight: '900',
-  },
-  calendarTextActive: {
-    color: colors.text,
-  },
-  dayDetailCard: {
-    backgroundColor: colors.white,
-    borderColor: colors.border,
-    borderRadius: radii.md,
-    borderWidth: 2,
-    padding: spacing.md,
-  },
-  dayDetailTitle: {
-    color: colors.text,
-    fontSize: 15,
-    fontWeight: '900',
-    marginBottom: spacing.sm,
-  },
-  dayMetricRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: spacing.sm,
-    marginBottom: spacing.sm,
-  },
-  dayMetric: {
-    color: colors.textSecondary,
-    fontSize: 12,
-    fontWeight: '900',
-  },
-  dayEmptyText: {
-    color: colors.textMuted,
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  daySessionRow: {
-    alignItems: 'center',
-    borderTopColor: colors.border,
-    borderTopWidth: 1,
-    flexDirection: 'row',
-    gap: spacing.sm,
-    paddingVertical: spacing.sm,
-  },
-  daySessionStatus: {
-    color: colors.primary,
-    fontSize: 16,
-    fontWeight: '900',
-    width: 18,
-  },
-  daySessionBody: {
-    flex: 1,
-  },
-  daySessionName: {
-    color: colors.text,
-    fontSize: 13,
-    fontWeight: '900',
-  },
-  daySessionMeta: {
-    color: colors.textSecondary,
-    fontSize: 11,
-    fontWeight: '700',
-  },
-  levelCard: {
-    backgroundColor: colors.goldSoft,
-    borderColor: colors.gold,
-    borderRadius: radii.lg,
-    borderWidth: 2,
-    marginBottom: spacing.lg,
-    padding: spacing.lg,
-  },
-  levelHeaderRow: {
-    alignItems: 'center',
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginBottom: spacing.md,
-  },
-  levelEyebrow: {
-    color: colors.goldEdge,
-    fontSize: 11,
-    fontWeight: '900',
-    letterSpacing: 0.8,
-    marginBottom: 2,
-  },
-  levelTitle: {
-    color: colors.text,
-    fontSize: 17,
-    fontWeight: '900',
-  },
-  levelXp: {
-    color: colors.text,
-    fontSize: 15,
-    fontWeight: '900',
-  },
-  levelTrack: {
-    backgroundColor: colors.white,
-    borderColor: colors.gold,
-    borderRadius: radii.pill,
-    borderWidth: 2,
-    height: 16,
-    overflow: 'hidden',
-  },
-  levelFill: {
-    backgroundColor: colors.gold,
-    height: '100%',
-  },
-  levelHint: {
-    color: colors.textSecondary,
-    fontSize: 12,
-    fontWeight: '800',
-    marginTop: spacing.sm,
-  },
-  premiumHint: {
-    color: colors.goldEdge,
-    fontSize: 12,
-    fontWeight: '900',
-    lineHeight: 17,
-    marginTop: spacing.sm,
-  },
-  questCard: {
-    borderColor: colors.blue,
-    borderRadius: radii.lg,
-    borderWidth: 2,
-    marginBottom: spacing.lg,
-    padding: spacing.lg,
-  },
-  questRow: {
-    alignItems: 'center',
-    flexDirection: 'row',
-    gap: spacing.md,
-    paddingVertical: spacing.sm,
-  },
-  questStatus: {
-    color: colors.primary,
-    fontSize: 22,
-    fontWeight: '900',
-    width: 26,
-  },
-  questBody: {
-    flex: 1,
-  },
-  questTitle: {
-    color: colors.text,
-    fontSize: 14,
-    fontWeight: '800',
-  },
-  questMeta: {
-    color: colors.textSecondary,
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  badgeCard: {
-    backgroundColor: colors.backgroundAlt,
-    borderColor: colors.border,
-    borderRadius: radii.lg,
-    borderWidth: 2,
-    marginBottom: spacing.lg,
-    padding: spacing.lg,
-  },
-  badgeGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: spacing.sm,
-  },
-  badgeTile: {
-    backgroundColor: colors.white,
-    borderColor: colors.primary,
-    borderRadius: radii.md,
-    borderWidth: 2,
-    flexBasis: '47%',
-    flexGrow: 1,
-    padding: spacing.md,
-  },
-  badgeLocked: {
-    borderColor: colors.border,
-    opacity: 0.45,
-  },
-  badgeEmoji: {
-    fontSize: 24,
-    marginBottom: spacing.xs,
-  },
-  badgeTitle: {
-    color: colors.text,
-    fontSize: 13,
-    fontWeight: '900',
-  },
-  badgeText: {
-    color: colors.textSecondary,
-    fontSize: 11,
-    fontWeight: '600',
-    lineHeight: 15,
-  },
-  shieldText: {
-    color: colors.blueEdge,
-    fontSize: 13,
-    fontWeight: '800',
-    marginTop: spacing.md,
-  },
-  tileGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: spacing.md,
-    marginBottom: spacing.xl,
-  },
-  tile: {
-    borderRadius: radii.lg,
-    borderWidth: 2,
-    flexBasis: '47%',
-    flexGrow: 1,
-    padding: spacing.lg,
-  },
-  tileGold: {
-    backgroundColor: colors.goldSoft,
-    borderColor: colors.gold,
-  },
-  tileGreen: {
-    backgroundColor: colors.primarySoft,
-    borderColor: colors.primary,
-  },
-  tileBlue: {
-    backgroundColor: colors.blueSoft,
-    borderColor: colors.blue,
-  },
-  tileRed: {
-    backgroundColor: colors.redSoft,
-    borderColor: colors.red,
-  },
-  tileValue: {
-    color: colors.text,
-    fontSize: 22,
-    fontWeight: '900',
-    marginBottom: 2,
-  },
-  tileLabel: {
-    color: colors.textSecondary,
-    fontSize: 12,
-    fontWeight: '800',
-    letterSpacing: 0.4,
-    textTransform: 'uppercase',
-  },
-  sectionTitle: {
-    ...type.heading,
-    color: colors.text,
-    marginBottom: spacing.xs,
-  },
-  sectionHint: {
-    color: colors.textSecondary,
-    fontSize: 13,
-    fontWeight: '500',
-    marginBottom: spacing.md,
-  },
-  goalRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: spacing.sm,
-    marginBottom: spacing.xl,
-  },
-  emptyText: {
-    color: colors.textSecondary,
-    fontSize: 14,
-    fontWeight: '500',
-    lineHeight: 21,
-  },
-  sessionRow: {
-    alignItems: 'center',
-    borderBottomColor: colors.border,
-    borderBottomWidth: 1,
-    flexDirection: 'row',
-    gap: spacing.md,
-    paddingVertical: spacing.md,
-  },
-  sessionBadge: {
-    alignItems: 'center',
-    backgroundColor: colors.primary,
-    borderRadius: 999,
-    height: 28,
-    justifyContent: 'center',
-    width: 28,
-  },
-  sessionBadgeStopped: {
-    backgroundColor: colors.textMuted,
-  },
-  sessionBadgeText: {
-    color: colors.white,
-    fontSize: 13,
-    fontWeight: '900',
-  },
-  sessionBody: {
-    flex: 1,
-  },
-  sessionName: {
-    color: colors.text,
-    fontSize: 15,
-    fontWeight: '700',
-  },
-  sessionMeta: {
-    color: colors.textSecondary,
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  sessionXp: {
-    color: colors.goldEdge,
-    fontSize: 14,
-    fontWeight: '900',
-  },
-});
+const createStyles = (colors: ThemeColors) =>
+  StyleSheet.create({
+    content: {
+      paddingBottom: 140,
+      paddingHorizontal: spacing.lg,
+      paddingTop: spacing.lg,
+    },
+    title: {
+      ...type.hero,
+      color: colors.text,
+      marginBottom: spacing.lg,
+    },
+    leaderboardTeaser: {
+      alignItems: 'center',
+      backgroundColor: colors.purpleSoft,
+      borderColor: colors.purple,
+      borderRadius: radii.lg,
+      borderWidth: 2,
+      flexDirection: 'row',
+      gap: spacing.md,
+      marginBottom: spacing.lg,
+      padding: spacing.lg,
+    },
+    leaderboardEmoji: {
+      fontSize: 28,
+    },
+    leaderboardBody: {
+      flex: 1,
+    },
+    leaderboardTitle: {
+      color: colors.text,
+      fontSize: 15,
+      fontWeight: '800',
+      marginBottom: 2,
+    },
+    leaderboardText: {
+      color: colors.textSecondary,
+      fontSize: 13,
+      fontWeight: '500',
+      lineHeight: 18,
+    },
+    leaderboardChevron: {
+      color: colors.textMuted,
+      fontSize: 24,
+      fontWeight: '800',
+    },
+    weekCard: {
+      borderColor: colors.border,
+      borderRadius: radii.lg,
+      borderWidth: 2,
+      marginBottom: spacing.lg,
+      padding: spacing.lg,
+    },
+    weekTitle: {
+      ...type.heading,
+      color: colors.text,
+      marginBottom: spacing.md,
+    },
+    weekRow: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+    },
+    weekDay: {
+      alignItems: 'center',
+      gap: spacing.xs,
+    },
+    weekDot: {
+      alignItems: 'center',
+      backgroundColor: colors.backgroundAlt,
+      borderColor: colors.border,
+      borderRadius: 999,
+      borderWidth: 2,
+      height: 36,
+      justifyContent: 'center',
+      width: 36,
+    },
+    weekDotActive: {
+      backgroundColor: colors.gold,
+      borderColor: colors.goldEdge,
+    },
+    weekDotToday: {
+      borderColor: colors.blue,
+    },
+    weekDotText: {
+      color: colors.textMuted,
+      fontSize: 14,
+      fontWeight: '900',
+    },
+    weekDotTextActive: {
+      color: colors.onAccent,
+    },
+    weekDayLetter: {
+      color: colors.textMuted,
+      fontSize: 12,
+      fontWeight: '800',
+    },
+    weekDayLetterToday: {
+      color: colors.blue,
+    },
+    historyCard: {
+      backgroundColor: colors.backgroundAlt,
+      borderColor: colors.border,
+      borderRadius: radii.lg,
+      borderWidth: 2,
+      marginBottom: spacing.lg,
+      padding: spacing.lg,
+    },
+    historyHeaderRow: {
+      alignItems: 'center',
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      marginBottom: spacing.md,
+    },
+    historyEyebrow: {
+      color: colors.blueEdge,
+      fontSize: 11,
+      fontWeight: '900',
+      letterSpacing: 0.8,
+      marginBottom: 2,
+    },
+    historyTitle: {
+      color: colors.text,
+      fontSize: 18,
+      fontWeight: '900',
+    },
+    historyToday: {
+      color: colors.textMuted,
+      fontSize: 12,
+      fontWeight: '900',
+    },
+    calendarGrid: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      gap: spacing.xs,
+      marginBottom: spacing.md,
+    },
+    calendarDay: {
+      alignItems: 'center',
+      backgroundColor: colors.surface,
+      borderColor: colors.border,
+      borderRadius: radii.md,
+      borderWidth: 2,
+      flexBasis: '12.1%',
+      flexGrow: 1,
+      minWidth: 38,
+      paddingVertical: spacing.xs,
+    },
+    calendarDayActive: {
+      backgroundColor: colors.primarySoft,
+      borderColor: colors.primary,
+    },
+    calendarDayGoalMet: {
+      backgroundColor: colors.goldSoft,
+      borderColor: colors.gold,
+    },
+    calendarDayToday: {
+      borderColor: colors.blue,
+    },
+    calendarDaySelected: {
+      borderColor: colors.purple,
+      borderWidth: 3,
+    },
+    calendarWeekday: {
+      color: colors.textMuted,
+      fontSize: 9,
+      fontWeight: '900',
+    },
+    calendarDate: {
+      color: colors.text,
+      fontSize: 13,
+      fontWeight: '900',
+    },
+    calendarCount: {
+      color: colors.textMuted,
+      fontSize: 11,
+      fontWeight: '900',
+    },
+    calendarTextActive: {
+      color: colors.text,
+    },
+    dayDetailCard: {
+      backgroundColor: colors.surface,
+      borderColor: colors.border,
+      borderRadius: radii.md,
+      borderWidth: 2,
+      padding: spacing.md,
+    },
+    dayDetailTitle: {
+      color: colors.text,
+      fontSize: 15,
+      fontWeight: '900',
+      marginBottom: spacing.sm,
+    },
+    dayMetricRow: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      gap: spacing.sm,
+      marginBottom: spacing.sm,
+    },
+    dayMetric: {
+      color: colors.textSecondary,
+      fontSize: 12,
+      fontWeight: '900',
+    },
+    dayEmptyText: {
+      color: colors.textMuted,
+      fontSize: 13,
+      fontWeight: '700',
+    },
+    daySessionRow: {
+      alignItems: 'center',
+      borderTopColor: colors.border,
+      borderTopWidth: 1,
+      flexDirection: 'row',
+      gap: spacing.sm,
+      paddingVertical: spacing.sm,
+    },
+    daySessionStatus: {
+      color: colors.primary,
+      fontSize: 16,
+      fontWeight: '900',
+      width: 18,
+    },
+    daySessionBody: {
+      flex: 1,
+    },
+    daySessionName: {
+      color: colors.text,
+      fontSize: 13,
+      fontWeight: '900',
+    },
+    daySessionMeta: {
+      color: colors.textSecondary,
+      fontSize: 11,
+      fontWeight: '700',
+    },
+    levelCard: {
+      backgroundColor: colors.goldSoft,
+      borderColor: colors.gold,
+      borderRadius: radii.lg,
+      borderWidth: 2,
+      marginBottom: spacing.lg,
+      padding: spacing.lg,
+    },
+    levelHeaderRow: {
+      alignItems: 'center',
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      marginBottom: spacing.md,
+    },
+    levelEyebrow: {
+      color: colors.goldEdge,
+      fontSize: 11,
+      fontWeight: '900',
+      letterSpacing: 0.8,
+      marginBottom: 2,
+    },
+    levelTitle: {
+      color: colors.text,
+      fontSize: 17,
+      fontWeight: '900',
+    },
+    levelXp: {
+      color: colors.text,
+      fontSize: 15,
+      fontWeight: '900',
+    },
+    levelTrack: {
+      backgroundColor: colors.surface,
+      borderColor: colors.gold,
+      borderRadius: radii.pill,
+      borderWidth: 2,
+      height: 16,
+      overflow: 'hidden',
+    },
+    levelFill: {
+      backgroundColor: colors.gold,
+      height: '100%',
+    },
+    levelHint: {
+      color: colors.textSecondary,
+      fontSize: 12,
+      fontWeight: '800',
+      marginTop: spacing.sm,
+    },
+
+    questCard: {
+      borderColor: colors.blue,
+      borderRadius: radii.lg,
+      borderWidth: 2,
+      marginBottom: spacing.lg,
+      padding: spacing.lg,
+    },
+    questRow: {
+      alignItems: 'center',
+      flexDirection: 'row',
+      gap: spacing.md,
+      paddingVertical: spacing.sm,
+    },
+    questStatus: {
+      color: colors.primary,
+      fontSize: 22,
+      fontWeight: '900',
+      width: 26,
+    },
+    questBody: {
+      flex: 1,
+    },
+    questTitle: {
+      color: colors.text,
+      fontSize: 14,
+      fontWeight: '800',
+    },
+    questMeta: {
+      color: colors.textSecondary,
+      fontSize: 12,
+      fontWeight: '700',
+    },
+    badgeCard: {
+      backgroundColor: colors.backgroundAlt,
+      borderColor: colors.border,
+      borderRadius: radii.lg,
+      borderWidth: 2,
+      marginBottom: spacing.lg,
+      padding: spacing.lg,
+    },
+    badgeGrid: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      gap: spacing.sm,
+    },
+    badgeTile: {
+      backgroundColor: colors.surface,
+      borderColor: colors.primary,
+      borderRadius: radii.md,
+      borderWidth: 2,
+      flexBasis: '47%',
+      flexGrow: 1,
+      padding: spacing.md,
+    },
+    badgeLocked: {
+      borderColor: colors.border,
+      opacity: 0.45,
+    },
+    badgeEmoji: {
+      fontSize: 24,
+      marginBottom: spacing.xs,
+    },
+    badgeTitle: {
+      color: colors.text,
+      fontSize: 13,
+      fontWeight: '900',
+    },
+    badgeText: {
+      color: colors.textSecondary,
+      fontSize: 11,
+      fontWeight: '600',
+      lineHeight: 15,
+    },
+    shieldText: {
+      color: colors.blueEdge,
+      fontSize: 13,
+      fontWeight: '800',
+      marginTop: spacing.md,
+    },
+    overview: {
+      marginBottom: spacing.lg,
+    },
+    overviewHeader: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      minHeight: 48,
+      padding: spacing.md,
+      backgroundColor: colors.backgroundAlt,
+      borderColor: colors.border,
+      borderWidth: 2,
+      borderRadius: radii.lg,
+    },
+    overviewTitle: {
+      ...type.heading,
+      color: colors.text,
+      flexShrink: 1,
+    },
+    overviewChevron: {
+      color: colors.textSecondary,
+      fontSize: 22,
+      marginLeft: spacing.sm,
+    },
+    tileGrid: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      gap: spacing.md,
+      marginTop: spacing.md,
+    },
+    tile: {
+      borderRadius: radii.lg,
+      borderWidth: 2,
+      flexBasis: '47%',
+      flexGrow: 1,
+      padding: spacing.lg,
+    },
+    tileGold: {
+      backgroundColor: colors.goldSoft,
+      borderColor: colors.gold,
+    },
+    tileGreen: {
+      backgroundColor: colors.primarySoft,
+      borderColor: colors.primary,
+    },
+    tileBlue: {
+      backgroundColor: colors.blueSoft,
+      borderColor: colors.blue,
+    },
+    tileRed: {
+      backgroundColor: colors.redSoft,
+      borderColor: colors.red,
+    },
+    tileValue: {
+      color: colors.text,
+      fontSize: 22,
+      fontWeight: '900',
+      marginBottom: 2,
+    },
+    tileLabel: {
+      color: colors.textSecondary,
+      fontSize: 12,
+      fontWeight: '800',
+      letterSpacing: 0.4,
+      textTransform: 'uppercase',
+    },
+    sectionTitle: {
+      ...type.heading,
+      color: colors.text,
+      marginBottom: spacing.xs,
+    },
+    sectionHint: {
+      color: colors.textSecondary,
+      fontSize: 13,
+      fontWeight: '500',
+      marginBottom: spacing.md,
+    },
+    goalRow: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      gap: spacing.sm,
+      marginBottom: spacing.xl,
+    },
+    emptyText: {
+      color: colors.textSecondary,
+      fontSize: 14,
+      fontWeight: '500',
+      lineHeight: 21,
+    },
+    sessionRow: {
+      alignItems: 'center',
+      borderBottomColor: colors.border,
+      borderBottomWidth: 1,
+      flexDirection: 'row',
+      gap: spacing.md,
+      paddingVertical: spacing.md,
+    },
+    sessionBadge: {
+      alignItems: 'center',
+      backgroundColor: colors.primary,
+      borderRadius: 999,
+      height: 28,
+      justifyContent: 'center',
+      width: 28,
+    },
+    sessionBadgeStopped: {
+      backgroundColor: colors.textMuted,
+    },
+    sessionBadgeText: {
+      color: colors.onAccent,
+      fontSize: 13,
+      fontWeight: '900',
+    },
+    sessionBody: {
+      flex: 1,
+    },
+    sessionName: {
+      color: colors.text,
+      fontSize: 15,
+      fontWeight: '700',
+    },
+    sessionMeta: {
+      color: colors.textSecondary,
+      fontSize: 12,
+      fontWeight: '600',
+    },
+    sessionXp: {
+      color: colors.goldEdge,
+      fontSize: 14,
+      fontWeight: '900',
+    },
+  });

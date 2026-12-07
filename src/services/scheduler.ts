@@ -1,6 +1,45 @@
 import type {ReminderPlan} from '../models';
 
-const DAY_MS = 24 * 60 * 60 * 1000;
+/** Elapsed scheduled slots since creation, not since the latest app refresh.
+ * Calendar-day iteration preserves the cycle across weekends and DST changes.
+ * Paused/missed slots still advance the schedule; completing a workout is not required.
+ */
+export function elapsedReminderSlots(
+  plan: ReminderPlan,
+  through: Date,
+): number {
+  const anchor = new Date(plan.createdAt);
+  const start = parseTimeToMinutes(plan.startTime);
+  const end = parseTimeToMinutes(plan.endTime);
+  const interval = Math.max(5, plan.intervalMinutes);
+  if (!Number.isFinite(anchor.getTime()) || anchor >= through || end < start) {
+    return 0;
+  }
+  let count = 0;
+  const day = new Date(
+    anchor.getFullYear(),
+    anchor.getMonth(),
+    anchor.getDate(),
+  );
+  while (day <= through) {
+    if (plan.days.includes(day.getDay() as ReminderPlan['days'][number])) {
+      for (let minutes = start; minutes <= end; minutes += interval) {
+        const at = new Date(
+          day.getFullYear(),
+          day.getMonth(),
+          day.getDate(),
+          Math.floor(minutes / 60),
+          minutes % 60,
+        );
+        if (at > anchor && at <= through) {
+          count += 1;
+        }
+      }
+    }
+    day.setDate(day.getDate() + 1);
+  }
+  return count;
+}
 
 export function parseTimeToMinutes(time: string): number {
   const [hours = 0, minutes = 0] = time.split(':').map(Number);
@@ -37,7 +76,11 @@ export function computeOccurrences(
   const occurrences: Date[] = [];
 
   for (let dayOffset = 0; dayOffset <= horizonDays; dayOffset += 1) {
-    const day = new Date(from.getTime() + dayOffset * DAY_MS);
+    const day = new Date(
+      from.getFullYear(),
+      from.getMonth(),
+      from.getDate() + dayOffset,
+    );
 
     if (!plan.days.includes(day.getDay() as ReminderPlan['days'][number])) {
       continue;

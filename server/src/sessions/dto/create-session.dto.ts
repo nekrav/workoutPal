@@ -9,6 +9,7 @@ import {
   Matches,
   Min,
   MinLength,
+  Max,
 } from 'class-validator';
 
 import { SessionStatus } from '../../common/domain/types';
@@ -19,6 +20,12 @@ import { SessionStatus } from '../../common/domain/types';
  * same rules as the app (so a client that offloads scoring stays consistent).
  */
 export class CreateSessionDto {
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(1000000)
+  quantity?: number | null;
   @ApiProperty()
   @IsString()
   exerciseId!: string;

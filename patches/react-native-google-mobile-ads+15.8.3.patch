@@ -1,0 +1,15 @@
+diff --git a/node_modules/react-native-google-mobile-ads/ios/RNGoogleMobileAds/RNGoogleMobileAdsNativeModule.mm b/node_modules/react-native-google-mobile-ads/ios/RNGoogleMobileAds/RNGoogleMobileAdsNativeModule.mm
+index 422480f..d2aef46 100644
+--- a/node_modules/react-native-google-mobile-ads/ios/RNGoogleMobileAds/RNGoogleMobileAdsNativeModule.mm
++++ b/node_modules/react-native-google-mobile-ads/ios/RNGoogleMobileAds/RNGoogleMobileAdsNativeModule.mm
+@@ -44,6 +44,10 @@ typedef void (^RNGMANativeAdLoadCompletionHandler)(GADNativeAd *_Nullable native
+ 
+ RCT_EXPORT_MODULE();
+ 
+++ (BOOL)requiresMainQueueSetup {
++  return YES;
++}
++
+ - (dispatch_queue_t)methodQueue {
+   return dispatch_get_main_queue();
+ }

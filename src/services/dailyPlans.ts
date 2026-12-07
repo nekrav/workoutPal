@@ -1,5 +1,6 @@
 import type {
   DailyWorkoutPlan,
+  Exercise,
   MuscleActivityCounts,
   MuscleGroup,
 } from '../models';
@@ -193,6 +194,31 @@ export function computeDailyPlanOccurrences(
   }
 
   return occurrences;
+}
+
+/** Selected exercise targets, not a promise that a reminder will be completed. */
+export function summarizePlannedMuscles(
+  plans: DailyWorkoutPlan[],
+  exercises: Exercise[],
+  todayKey: string,
+): MuscleActivityCounts {
+  return summarizeMuscleActivity(
+    plans
+      .filter(
+        plan =>
+          plan.enabled &&
+          (plan.recurrence === 'daily'
+            ? plan.dateKey <= todayKey
+            : plan.dateKey === todayKey),
+      )
+      .flatMap(plan => plan.exercises)
+      .flatMap(item => {
+        const exercise = exercises.find(
+          candidate => candidate.id === item.exerciseId,
+        );
+        return exercise ? [exercise] : [];
+      }),
+  );
 }
 
 /** Counts completed sessions by targeted region; full-body sessions light every anatomical region. */

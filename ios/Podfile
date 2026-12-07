@@ -1,6 +1,18 @@
 require_relative '../node_modules/react-native/scripts/react_native_pods'
 require_relative '../node_modules/@react-native-community/cli-platform-ios/native_modules'
 
+# RN 0.71.19's published Hermes iOS framework is stripped and ships without a
+# matching dSYM. Build the same pinned Hermes tag from source so archives have
+# genuine debug information instead of trying to manufacture symbols later.
+ENV['REACT_NATIVE_CI'] = 'true'
+# RN 0.71 selects the Hermes/React-hermes pod flavor at pod-install time.
+# Keep it aligned with the Release archive so both sides agree on debugger ABI.
+ENV['PRODUCTION'] = '1'
+# AppleClang 21 no longer supplies assert transitively while compiling this
+# pinned Hermes revision's host compiler. Limit the compatibility include to
+# the CocoaPods source-build environment.
+ENV['CXXFLAGS'] = [ENV['CXXFLAGS'], '-include cassert'].compact.join(' ')
+
 platform :ios, min_ios_version_supported
 prepare_react_native_project!
 
@@ -21,7 +33,7 @@ if linkage != nil
   use_frameworks! :linkage => linkage.to_sym
 end
 
-target 'WorkoutPal' do
+target 'RepBreak' do
   config = use_native_modules!
 
   # Flags change depending on the env values.
@@ -43,7 +55,7 @@ target 'WorkoutPal' do
     :app_path => "#{Pod::Config.instance.installation_root}/.."
   )
 
-  target 'WorkoutPalTests' do
+  target 'RepBreakTests' do
     inherit! :complete
     # Pods for testing
   end
@@ -56,6 +68,42 @@ target 'WorkoutPal' do
       :mac_catalyst_enabled => false
     )
     __apply_Xcode_12_5_M1_post_install_workaround(installer)
+
+    # RN 0.71 creates the source-built Hermes dSYM beside the framework but its
+    # copy phase only stages the framework. Stage the real dSYM in Xcode's dSYM
+    # output folder so it is included by the Archive action.
+    app_project = installer.aggregate_targets.first.user_project
+    app_target = app_project.targets.find { |target| target.name == 'RepBreak' }
+    if app_target
+      phase_name = '[RepBreak] Copy Hermes dSYM'
+      phase = app_target.shell_script_build_phases.find { |item| item.name == phase_name }
+      phase ||= app_target.new_shell_script_build_phase(phase_name)
+      phase.shell_path = '/bin/bash'
+      phase.shell_script = '"${SRCROOT}/../scripts/ios/copy-hermes-dsym.sh"'
+      app_project.save
+    end
+
+    # The same pinned source is compiled again for iPhoneOS in an Xcode pod
+    # script phase, where Podfile's process environment is not retained.
+    hermes_target = installer.pods_project.targets.find { |target| target.name == 'hermes-engine' }
+    if hermes_target
+      build_phase = hermes_target.shell_script_build_phases.find { |item| item.name.include?('Build Hermes') }
+      if build_phase
+        release_config = app_target.build_configurations.find { |config| config.name == 'Release' }
+        app_deployment_target = release_config&.build_settings&.fetch('IPHONEOS_DEPLOYMENT_TARGET', nil)
+        raise 'RepBreak Release IPHONEOS_DEPLOYMENT_TARGET must be a concrete version' unless app_deployment_target&.match?(/\A\d+(\.\d+){1,2}\z/)
+
+        build_phase.shell_script = build_phase.shell_script.sub(/\A# REPBREAK_HERMES_BUILD_SETTINGS:.*?^# REPBREAK_HERMES_BUILD_SETTINGS_END\n/m, '')
+        hermes_build_settings = <<~SH
+          # REPBREAK_HERMES_BUILD_SETTINGS: keep the source-built framework's
+          # Mach-O deployment target aligned with the shipping app target.
+          export IPHONEOS_DEPLOYMENT_TARGET="#{app_deployment_target}"
+          export CXXFLAGS="${CXXFLAGS:-} -include cassert"
+          # REPBREAK_HERMES_BUILD_SETTINGS_END
+        SH
+        build_phase.shell_script = hermes_build_settings + build_phase.shell_script
+      end
+    end
 
     # RN 0.71's bundled Yoga uses `operator"" _pt` (space before the suffix),
     # which newer Clang (Xcode 15+) flags via -Wdeprecated-literal-operator and

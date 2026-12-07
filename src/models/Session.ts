@@ -1,6 +1,8 @@
 export type SessionStatus = 'completed' | 'stopped';
 
 export type SessionLog = {
+  /** Optional repetitions entered during recovery. Duration is stored separately. */
+  quantity?: number | null;
   id: string;
   exerciseId: string;
   exerciseName: string;
@@ -22,6 +24,7 @@ export type RecoveryPainLevel = 'none' | 'mild' | 'pain';
 export type RecoveryEnergyLevel = 'better' | 'same' | 'tired';
 
 export type RecoveryCheckIn = {
+  quantity?: number | null;
   id: string;
   sessionId: string;
   exerciseId: string;

@@ -22,11 +22,14 @@ export class ReminderPlanDto {
   @ApiProperty({ type: [Number], description: '0 = Sunday … 6 = Saturday' })
   days!: Weekday[];
 
-  @ApiProperty({ enum: ['random', 'exercise'] })
+  @ApiProperty({ enum: ['random', 'ordered', 'exercise'] })
   mode!: ReminderMode;
 
   @ApiPropertyOptional()
   exerciseId?: string;
+
+  @ApiPropertyOptional({ type: [String] })
+  exerciseIds?: string[];
 
   @ApiProperty()
   enabled!: boolean;

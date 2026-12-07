@@ -1,6 +1,6 @@
 import type {Exercise, ReminderPlan} from '../models';
 import {computeDailyPlanOccurrences} from './dailyPlans';
-import {computeOccurrences} from './scheduler';
+import {computeOccurrences, elapsedReminderSlots} from './scheduler';
 
 /**
  * Thin wrapper around Notifee. The native module only exists after a full
@@ -86,7 +86,24 @@ function pickExerciseForOccurrence(
   plan: ReminderPlan,
   exercises: Exercise[],
   random: () => number,
+  occurrenceIndex: number,
 ): Exercise | null {
+  if (plan.exerciseIds !== undefined) {
+    const selected = [...new Set(plan.exerciseIds)]
+      .map(id => exercises.find(item => item.id === id))
+      .filter((item): item is Exercise => item !== undefined);
+    if (selected.length === 0) {
+      return null;
+    }
+    return selected[
+      plan.mode === 'ordered'
+        ? occurrenceIndex % selected.length
+        : Math.floor(random() * selected.length)
+    ];
+  }
+  if (plan.mode === 'ordered') {
+    return null;
+  }
   if (plan.mode === 'exercise' && plan.exerciseId) {
     return exercises.find(item => item.id === plan.exerciseId) ?? null;
   }
@@ -127,9 +144,16 @@ export async function rescheduleReminders(
 
     for (const plan of enabledPlans) {
       const occurrences = computeOccurrences(plan, from, perPlanLimit);
+      const elapsed =
+        plan.mode === 'ordered' ? elapsedReminderSlots(plan, from) : 0;
 
-      for (const occurrence of occurrences) {
-        const exercise = pickExerciseForOccurrence(plan, exercises, random);
+      for (const [occurrenceIndex, occurrence] of occurrences.entries()) {
+        const exercise = pickExerciseForOccurrence(
+          plan,
+          exercises,
+          random,
+          elapsed + occurrenceIndex,
+        );
 
         if (!exercise) {
           continue;
@@ -142,11 +166,15 @@ export async function rescheduleReminders(
           {
             title,
             body: `${exercise.name} • ${exercise.durationMinutes} min — tap to start`,
-            data: {exerciseId: exercise.id},
+            data: {
+              exerciseId: exercise.id,
+              durationSeconds: String(exercise.durationMinutes * 60),
+              scheduledAt: String(occurrence.getTime()),
+            },
             android: {
               channelId: CHANNEL_ID,
               pressAction: {id: 'default'},
-              smallIcon: 'ic_launcher',
+              smallIcon: 'ic_stat_repbreak',
             },
           },
           {
@@ -167,6 +195,7 @@ export async function rescheduleReminders(
 export type WorkoutNotificationRequest = {
   exerciseId: string;
   durationSeconds: number | null;
+  scheduledAt?: number;
 };
 
 /** Adds daily-plan reminders without replacing the general reminder schedule. */
@@ -205,6 +234,7 @@ export async function scheduleDailyWorkoutPlans(
               exerciseId: exercise.id,
               durationSeconds: String(occurrence.durationSeconds),
               dailyPlanId: plan.id,
+              scheduledAt: String(occurrence.at.getTime()),
             },
             android: {
               channelId:
@@ -212,7 +242,7 @@ export async function scheduleDailyWorkoutPlans(
                   ? SILENT_CHANNEL_ID
                   : CHANNEL_ID,
               pressAction: {id: 'default'},
-              smallIcon: 'ic_launcher',
+              smallIcon: 'ic_stat_repbreak',
             },
             ios:
               plan.notificationSound === 'silent'
@@ -236,13 +266,18 @@ export async function scheduleDailyWorkoutPlans(
 
 function notificationRequest(data: any): WorkoutNotificationRequest | null {
   const exerciseId = data?.exerciseId;
-  if (typeof exerciseId !== 'string') {
+  if (typeof exerciseId !== 'string' || !exerciseId.trim()) {
     return null;
   }
   const parsed = Number(data?.durationSeconds);
   return {
     exerciseId,
     durationSeconds: Number.isFinite(parsed) && parsed > 0 ? parsed : null,
+    scheduledAt:
+      Number.isFinite(Number(data?.scheduledAt)) &&
+      Number(data?.scheduledAt) > 0
+        ? Number(data.scheduledAt)
+        : undefined,
   };
 }
 
@@ -259,8 +294,48 @@ export async function getInitialWorkoutRequest(): Promise<WorkoutNotificationReq
   }
 }
 
+/** Read notifications already delivered by the OS, not future scheduled triggers. */
+export async function getLatestDisplayedWorkoutRequest(): Promise<WorkoutNotificationRequest | null> {
+  const loaded = loadNotifee();
+  if (!loaded) {
+    return null;
+  }
+  try {
+    const displayed = await loaded.notifee.getDisplayedNotifications();
+    const requests: WorkoutNotificationRequest[] = displayed.flatMap(
+      (item: any) => {
+        const request = notificationRequest(item.notification?.data);
+        if (!request) {
+          return [];
+        }
+        const deliveredAt =
+          typeof item.date === 'string' ? Date.parse(item.date) : NaN;
+        const triggerAt = Number(item.trigger?.timestamp);
+        return [
+          {
+            ...request,
+            scheduledAt: Number.isFinite(deliveredAt)
+              ? deliveredAt
+              : request.scheduledAt ??
+                (Number.isFinite(triggerAt) && triggerAt > 0
+                  ? triggerAt
+                  : undefined),
+          },
+        ];
+      },
+    );
+    return (
+      requests.sort((a, b) => (b.scheduledAt ?? 0) - (a.scheduledAt ?? 0))[0] ??
+      null
+    );
+  } catch {
+    return null;
+  }
+}
+
 export function subscribeToWorkoutNotificationOpens(
   onOpen: (request: WorkoutNotificationRequest) => void,
+  onDelivered?: (request: WorkoutNotificationRequest) => void,
 ): () => void {
   const loaded = loadNotifee();
   if (!loaded) {
@@ -272,6 +347,8 @@ export function subscribeToWorkoutNotificationOpens(
         const request = notificationRequest(detail?.notification?.data);
         if (type === loaded.EventType.PRESS && request) {
           onOpen(request);
+        } else if (type === loaded.EventType.DELIVERED && request) {
+          onDelivered?.(request);
         }
       },
     );

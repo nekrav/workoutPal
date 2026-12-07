@@ -93,9 +93,9 @@ android {
 
     compileSdkVersion rootProject.ext.compileSdkVersion
 
-    namespace "com.workoutpal"
+    namespace "com.repbreak"
     defaultConfig {
-        applicationId "com.workoutpal"
+        applicationId "com.repbreak"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         missingDimensionStrategy "store", "play"

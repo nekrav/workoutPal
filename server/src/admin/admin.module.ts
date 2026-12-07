@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { SyncModule } from '../sync/sync.module';
 
 import { AuthModule } from '../auth/auth.module';
 import { ExercisesModule } from '../exercises/exercises.module';
@@ -26,6 +27,7 @@ import { AdminSessionGuard } from './guards/admin-session.guard';
     ExercisesModule,
     WorkoutsModule,
     SessionsModule,
+    SyncModule,
     RemindersModule,
     LeaderboardModule,
   ],

@@ -6,7 +6,7 @@ export class VerifyPurchaseDto {
   @IsIn(['ios', 'android'])
   platform!: 'ios' | 'android';
 
-  @ApiProperty({ example: 'com.milleniumgroup.workoutpal.premium.lifetime' })
+  @ApiProperty({ example: 'repbreakliftime' })
   @IsString()
   @MaxLength(160)
   productId!: string;

@@ -2,8 +2,22 @@ import { BadRequestException, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { GoogleAuth } from 'google-auth-library';
 
-export const PREMIUM_PRODUCT_ID =
-  'com.milleniumgroup.workoutpal.premium.lifetime';
+export const IOS_PREMIUM_PRODUCT_ID = 'repbreakliftime';
+export const ANDROID_PREMIUM_PRODUCT_ID =
+  'com.milleniumgroup.repbreak.premium.lifetime';
+
+export function premiumProductId(platform: 'ios' | 'android'): string {
+  return platform === 'ios'
+    ? IOS_PREMIUM_PRODUCT_ID
+    : ANDROID_PREMIUM_PRODUCT_ID;
+}
+
+export function isPremiumProductId(
+  platform: 'ios' | 'android',
+  productId: string,
+): boolean {
+  return productId === premiumProductId(platform);
+}
 
 const APPLE_PRODUCTION_URL = 'https://buy.itunes.apple.com/verifyReceipt';
 const APPLE_SANDBOX_URL = 'https://sandbox.itunes.apple.com/verifyReceipt';
@@ -56,19 +70,23 @@ export function findApplePurchase(
   ];
   const purchase = purchases.find(
     (item) =>
-      item.product_id === PREMIUM_PRODUCT_ID &&
+      item.product_id === IOS_PREMIUM_PRODUCT_ID &&
       !item.cancellation_date_ms &&
       (!expectedTransactionId || item.transaction_id === expectedTransactionId),
   );
   if (!purchase?.transaction_id) {
     throw new BadRequestException(
-      'WorkoutPal Premium is not present in the Apple receipt.',
+      'RepBreak Premium is not present in the Apple receipt.',
     );
+  }
+  const purchasedAtMs = Number(purchase.purchase_date_ms);
+  if (!Number.isFinite(purchasedAtMs) || purchasedAtMs <= 0) {
+    throw new BadRequestException('Apple receipt purchase date is not valid.');
   }
 
   return {
     transactionId: purchase.transaction_id,
-    purchasedAtMs: Number(purchase.purchase_date_ms ?? Date.now()),
+    purchasedAtMs,
   };
 }
 
@@ -137,7 +155,7 @@ export class ReceiptVerifier {
     const url =
       `https://androidpublisher.googleapis.com/androidpublisher/v3/applications/` +
       `${encodeURIComponent(packageName)}/purchases/products/` +
-      `${encodeURIComponent(PREMIUM_PRODUCT_ID)}/tokens/` +
+      `${encodeURIComponent(ANDROID_PREMIUM_PRODUCT_ID)}/tokens/` +
       encodeURIComponent(purchaseToken);
     const response = await fetch(url, {
       headers: { Authorization: `Bearer ${accessToken.token}` },
@@ -149,10 +167,14 @@ export class ReceiptVerifier {
     if (!googlePurchaseIsActive(purchase)) {
       throw new BadRequestException('Google Play purchase is not active.');
     }
+    const purchasedAtMs = Number(purchase.purchaseTimeMillis);
+    if (!Number.isFinite(purchasedAtMs) || purchasedAtMs <= 0) {
+      throw new BadRequestException('Google Play purchase date is not valid.');
+    }
 
     return {
       transactionId: purchase.orderId ?? `google:${purchaseToken}`,
-      purchasedAt: new Date(Number(purchase.purchaseTimeMillis ?? Date.now())),
+      purchasedAt: new Date(purchasedAtMs),
     };
   }
 

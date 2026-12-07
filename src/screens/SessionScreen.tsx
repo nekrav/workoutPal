@@ -13,7 +13,7 @@ import {Button} from '../components/Button';
 import {Pill} from '../components/Pill';
 import {ProgressBar} from '../components/ProgressBar';
 import type {Exercise} from '../models';
-import {colors, spacing, type} from '../theme';
+import {useThemedStyles, type ThemeColors, spacing, type} from '../theme';
 import {formatCountdown, formatMuscleGroup} from '../utils/format';
 
 export type SessionResult = {
@@ -61,6 +61,7 @@ export function SessionScreen({
   onFinish,
   onQuit,
 }: SessionScreenProps): JSX.Element {
+  const styles = useThemedStyles(createStyles);
   const plannedSeconds = Math.max(
     30,
     plannedSecondsOverride ?? exercise.durationMinutes * 60,
@@ -251,119 +252,120 @@ export function SessionScreen({
   );
 }
 
-const styles = StyleSheet.create({
-  container: {
-    backgroundColor: colors.background,
-    flex: 1,
-  },
-  topBar: {
-    alignItems: 'center',
-    flexDirection: 'row',
-    gap: spacing.md,
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.md,
-  },
-  quitButton: {
-    padding: spacing.xs,
-  },
-  quitButtonText: {
-    color: colors.textMuted,
-    fontSize: 24,
-    fontWeight: '800',
-  },
-  progressWrapper: {
-    flex: 1,
-  },
-  content: {
-    paddingBottom: spacing.xl,
-    paddingHorizontal: spacing.xl,
-    paddingTop: spacing.xl,
-  },
-  pillRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: spacing.sm,
-    marginBottom: spacing.md,
-  },
-  exerciseName: {
-    ...type.hero,
-    color: colors.text,
-    marginBottom: spacing.sm,
-  },
-  exerciseDescription: {
-    ...type.body,
-    color: colors.textSecondary,
-  },
-  timer: {
-    ...type.timer,
-    color: colors.primary,
-    marginVertical: spacing.xl,
-    textAlign: 'center',
-  },
-  encouragement: {
-    color: colors.textSecondary,
-    fontSize: 16,
-    fontWeight: '700',
-    marginBottom: spacing.xl,
-    textAlign: 'center',
-  },
-  stepsCard: {
-    borderColor: colors.border,
-    borderRadius: 16,
-    borderWidth: 2,
-    padding: spacing.lg,
-  },
-  stepRow: {
-    alignItems: 'flex-start',
-    borderRadius: 12,
-    flexDirection: 'row',
-    gap: spacing.md,
-    padding: spacing.sm,
-  },
-  stepRowCurrent: {
-    backgroundColor: colors.blueSoft,
-  },
-  stepBadge: {
-    alignItems: 'center',
-    backgroundColor: colors.backgroundAlt,
-    borderColor: colors.border,
-    borderRadius: 999,
-    borderWidth: 2,
-    height: 28,
-    justifyContent: 'center',
-    width: 28,
-  },
-  stepBadgeDone: {
-    backgroundColor: colors.primary,
-    borderColor: colors.primaryEdge,
-  },
-  stepBadgeCurrent: {
-    backgroundColor: colors.blue,
-    borderColor: colors.blueEdge,
-  },
-  stepBadgeText: {
-    color: colors.textSecondary,
-    fontSize: 13,
-    fontWeight: '800',
-  },
-  stepBadgeTextActive: {
-    color: colors.white,
-  },
-  stepText: {
-    color: colors.textSecondary,
-    flex: 1,
-    fontSize: 15,
-    fontWeight: '500',
-    lineHeight: 22,
-  },
-  stepTextCurrent: {
-    color: colors.text,
-    fontWeight: '700',
-  },
-  footer: {
-    borderTopColor: colors.border,
-    borderTopWidth: 2,
-    gap: spacing.md,
-    padding: spacing.lg,
-  },
-});
+const createStyles = (colors: ThemeColors) =>
+  StyleSheet.create({
+    container: {
+      backgroundColor: colors.background,
+      flex: 1,
+    },
+    topBar: {
+      alignItems: 'center',
+      flexDirection: 'row',
+      gap: spacing.md,
+      paddingHorizontal: spacing.lg,
+      paddingTop: spacing.md,
+    },
+    quitButton: {
+      padding: spacing.xs,
+    },
+    quitButtonText: {
+      color: colors.textMuted,
+      fontSize: 24,
+      fontWeight: '800',
+    },
+    progressWrapper: {
+      flex: 1,
+    },
+    content: {
+      paddingBottom: spacing.xl,
+      paddingHorizontal: spacing.xl,
+      paddingTop: spacing.xl,
+    },
+    pillRow: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      gap: spacing.sm,
+      marginBottom: spacing.md,
+    },
+    exerciseName: {
+      ...type.hero,
+      color: colors.text,
+      marginBottom: spacing.sm,
+    },
+    exerciseDescription: {
+      ...type.body,
+      color: colors.textSecondary,
+    },
+    timer: {
+      ...type.timer,
+      color: colors.primary,
+      marginVertical: spacing.xl,
+      textAlign: 'center',
+    },
+    encouragement: {
+      color: colors.textSecondary,
+      fontSize: 16,
+      fontWeight: '700',
+      marginBottom: spacing.xl,
+      textAlign: 'center',
+    },
+    stepsCard: {
+      borderColor: colors.border,
+      borderRadius: 16,
+      borderWidth: 2,
+      padding: spacing.lg,
+    },
+    stepRow: {
+      alignItems: 'flex-start',
+      borderRadius: 12,
+      flexDirection: 'row',
+      gap: spacing.md,
+      padding: spacing.sm,
+    },
+    stepRowCurrent: {
+      backgroundColor: colors.blueSoft,
+    },
+    stepBadge: {
+      alignItems: 'center',
+      backgroundColor: colors.backgroundAlt,
+      borderColor: colors.border,
+      borderRadius: 999,
+      borderWidth: 2,
+      height: 28,
+      justifyContent: 'center',
+      width: 28,
+    },
+    stepBadgeDone: {
+      backgroundColor: colors.primary,
+      borderColor: colors.primaryEdge,
+    },
+    stepBadgeCurrent: {
+      backgroundColor: colors.blue,
+      borderColor: colors.blueEdge,
+    },
+    stepBadgeText: {
+      color: colors.textSecondary,
+      fontSize: 13,
+      fontWeight: '800',
+    },
+    stepBadgeTextActive: {
+      color: colors.onAccent,
+    },
+    stepText: {
+      color: colors.textSecondary,
+      flex: 1,
+      fontSize: 15,
+      fontWeight: '500',
+      lineHeight: 22,
+    },
+    stepTextCurrent: {
+      color: colors.text,
+      fontWeight: '700',
+    },
+    footer: {
+      borderTopColor: colors.border,
+      borderTopWidth: 2,
+      gap: spacing.md,
+      padding: spacing.lg,
+    },
+  });

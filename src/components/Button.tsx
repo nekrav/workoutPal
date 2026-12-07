@@ -1,7 +1,7 @@
 import React from 'react';
 import {Pressable, StyleSheet, Text, View, ViewStyle} from 'react-native';
 
-import {colors, radii} from '../theme';
+import {useTheme, type ThemeColors, radii} from '../theme';
 
 export type ButtonVariant =
   | 'primary'
@@ -21,21 +21,27 @@ type ButtonProps = {
 
 const EDGE_HEIGHT = 4;
 
-const variantStyles: Record<
+const getVariantStyles = (
+  colors: ThemeColors,
+): Record<
   ButtonVariant,
   {face: string; edge: string; text: string; borderColor?: string}
-> = {
-  primary: {face: colors.primary, edge: colors.primaryEdge, text: colors.white},
-  blue: {face: colors.blue, edge: colors.blueEdge, text: colors.white},
-  danger: {face: colors.red, edge: colors.redEdge, text: colors.white},
-  gold: {face: colors.gold, edge: colors.goldEdge, text: colors.text},
+> => ({
+  primary: {
+    face: colors.primary,
+    edge: colors.primaryEdge,
+    text: colors.onAccent,
+  },
+  blue: {face: colors.blue, edge: colors.blueEdge, text: colors.onAccent},
+  danger: {face: colors.red, edge: colors.redEdge, text: colors.onAccent},
+  gold: {face: colors.gold, edge: colors.goldEdge, text: colors.onGold},
   secondary: {
-    face: colors.white,
+    face: colors.surface,
     edge: colors.border,
     text: colors.blue,
     borderColor: colors.border,
   },
-};
+});
 
 /**
  * Duolingo-style tactile button: a solid darker "edge" under the face makes it
@@ -49,9 +55,10 @@ export function Button({
   accessibilityLabel,
   style,
 }: ButtonProps): JSX.Element {
+  const {colors} = useTheme();
   const palette = disabled
     ? {face: colors.disabled, edge: colors.border, text: colors.disabledText}
-    : variantStyles[variant];
+    : getVariantStyles(colors)[variant];
 
   return (
     <Pressable

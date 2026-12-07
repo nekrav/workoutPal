@@ -45,7 +45,7 @@ export const MUSCLE_GROUPS: MuscleGroup[] = [
 
 export type SessionStatus = 'completed' | 'stopped';
 
-export type ReminderMode = 'random' | 'exercise';
+export type ReminderMode = 'random' | 'ordered' | 'exercise';
 
 /** 0 = Sunday … 6 = Saturday, matching JavaScript's Date.getDay(). */
 export type Weekday = 0 | 1 | 2 | 3 | 4 | 5 | 6;

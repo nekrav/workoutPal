@@ -6,15 +6,10 @@ import { NestExpressApplication } from '@nestjs/platform-express';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import cookieParser from 'cookie-parser';
 import helmet from 'helmet';
-import { join } from 'path';
 
-import { registerHbsHelpers } from './admin/hbs-helpers';
 import { AppModule } from './app.module';
+import { configureViews } from './common/views';
 import { AppConfig } from './config/configuration';
-
-// `hbs` is CommonJS (`module.exports = instance`); import via require so the
-// instance methods (registerPartials/registerHelper) are preserved.
-import hbs = require('hbs');
 
 async function bootstrap(): Promise<void> {
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {
@@ -25,6 +20,9 @@ async function bootstrap(): Promise<void> {
   const appConfig = config.get<AppConfig>('app')!;
 
   // --- Security & parsing ---------------------------------------------------
+  app.useBodyParser('json', { limit: '5mb' });
+  // Only the loopback-bound API's single Nginx hop supplies client addresses.
+  if (appConfig.env === 'production') app.set('trust proxy', 1);
   app.use(cookieParser());
   // CSP is disabled because the admin panel ships inline styles/handlers; every
   // other Helmet protection stays on.
@@ -35,20 +33,17 @@ async function bootstrap(): Promise<void> {
     credentials: true,
   });
 
-  // --- Server-rendered admin panel (Handlebars) -----------------------------
-  const viewsDir = join(__dirname, 'views');
-  app.setBaseViewsDir(viewsDir);
-  hbs.registerPartials(join(viewsDir, 'partials'));
-  registerHbsHelpers(hbs);
-  app.setViewEngine('hbs');
+  // --- Server-rendered pages (admin panel, email verification) --------------
+  configureViews(app);
 
   // --- OpenAPI docs at /docs -------------------------------------------------
   const swaggerConfig = new DocumentBuilder()
-    .setTitle('WorkoutPal API')
+    .setTitle('RepBreak API')
     .setDescription(
-      'Accounts, sync and leaderboard API for the WorkoutPal mobile app, plus the admin surface.',
+      'Accounts, sync and leaderboard API for the RepBreak mobile app, plus the admin surface.',
     )
     .setVersion('1.0')
+    .addServer(config.get<string>('PUBLIC_BASE_PATH') || '/')
     .addBearerAuth()
     .addTag('auth', 'Sign up, sign in, session')
     .addTag('exercises', 'Exercise library')
@@ -67,7 +62,7 @@ async function bootstrap(): Promise<void> {
   app.enableShutdownHooks();
 
   await app.listen(appConfig.port);
-  logger.log(`WorkoutPal API listening on http://localhost:${appConfig.port}`);
+  logger.log(`RepBreak API listening on http://localhost:${appConfig.port}`);
   logger.log(`  • API docs:    http://localhost:${appConfig.port}/docs`);
   logger.log(`  • Admin panel: http://localhost:${appConfig.port}/admin`);
   logger.log(`  • Health:      http://localhost:${appConfig.port}/health`);

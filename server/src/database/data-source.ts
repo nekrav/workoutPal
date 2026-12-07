@@ -14,9 +14,9 @@ export const dataSourceOptions: DataSourceOptions = {
   type: 'postgres',
   host: process.env.DATABASE_HOST ?? 'localhost',
   port: parseInt(process.env.DATABASE_PORT ?? '5432', 10),
-  username: process.env.DATABASE_USER ?? 'workoutpal',
-  password: process.env.DATABASE_PASSWORD ?? 'workoutpal',
-  database: process.env.DATABASE_NAME ?? 'workoutpal',
+  username: process.env.DATABASE_USER ?? 'repbreak',
+  password: process.env.DATABASE_PASSWORD ?? 'repbreak',
+  database: process.env.DATABASE_NAME ?? 'repbreak',
   ssl: parseBool(process.env.DATABASE_SSL)
     ? { rejectUnauthorized: false }
     : false,

@@ -21,6 +21,26 @@
         <div class="card"><div class="label">Reminders</div><div class="value">{{detail.counts.reminders}}</div></div>
       </div>
 
+      <div class="panel">
+        <div class="panel-head"><h2>Mobile app sync</h2></div>
+        <div class="panel-body">
+          {{#if detail.mobileSync}}
+          <p>Snapshot: {{formatDateTime detail.mobileSync.generatedAt}} · Daily goal: {{detail.mobileSync.profile.dailyGoal}} · Appearance: {{detail.mobileSync.profile.themeMode}}</p>
+          <p>Assessment: {{detail.mobileSync.profile.onboardingAssessment.goal}} · {{detail.mobileSync.profile.onboardingAssessment.level}}</p>
+          <h3>Weekly muscle focus</h3>
+          {{#each detail.mobileSync.profile.weeklyMuscleFocus}}<p>{{this.weekStart}}: {{#each this.muscleGroups}}{{this}} {{/each}}</p>{{else}}<p>No weekly focus saved.</p>{{/each}}
+          <h3>Daily plans</h3>
+          {{#each detail.mobileSync.plans}}
+          <p><strong>{{this.label}}</strong> · {{this.dateKey}} · {{this.startTime}}–{{this.endTime}} · {{this.recurrence}} · {{this.notificationSound}} · {{#if this.enabled}}enabled{{else}}disabled{{/if}}</p>
+          <ul>{{#each this.exercises}}<li>{{this.exerciseId}}: {{this.durationSeconds}} seconds, {{this.sets}} sets</li>{{/each}}</ul>
+          {{else}}<p>No daily plans.</p>{{/each}}
+          <h3>Mobile reminders</h3>
+          {{#each detail.mobileSync.reminders}}<p>{{this.label}} · {{this.mode}} · {{this.startTime}}–{{this.endTime}} · {{#each this.exerciseIds}}{{this}} {{/each}}</p>{{else}}<p>No mobile reminders synced.</p>{{/each}}
+          <p>Exercise mastery records: {{detail.mobileSync.progress.exerciseMastery.length}} · Recovery check-ins: {{detail.mobileSync.progress.recoveryCheckIns.length}}</p>
+          {{else}}<p>No mobile snapshot uploaded yet.</p>{{/if}}
+        </div>
+      </div>
+
       <div class="grid-2">
         <div>
           <div class="panel">
@@ -29,6 +49,7 @@
               <dl class="kv">
                 <dt>ID</dt><dd style="font-family:monospace;font-size:12px">{{detail.user.id}}</dd>
                 <dt>Email</dt><dd>{{detail.user.email}}</dd>
+                <dt>Email verified</dt><dd>{{#if detail.user.emailVerifiedAt}}<span class="badge verified">verified</span> {{formatDateTime detail.user.emailVerifiedAt}}{{else}}<span class="badge unverified">unverified</span> <span class="muted">— hidden from the leaderboard until confirmed</span>{{/if}}</dd>
                 <dt>Joined</dt><dd>{{formatDateTime detail.user.createdAt}}</dd>
               </dl>
             </div>
@@ -58,6 +79,16 @@
                   <button class="btn" type="submit" {{#if isSelf}}disabled title="You cannot change your own status."{{/if}}>Update status</button>
                 </form>
               </div>
+
+              {{#unless detail.user.emailVerifiedAt}}
+              <div class="field">
+                <label>Email verification</label>
+                <form class="row" method="post" action="/admin/users/{{detail.user.id}}/verify-email">
+                  <button class="btn" type="submit">Mark email as verified</button>
+                </form>
+                <div class="hint">For players who cannot receive the link. Puts them on the leaderboard immediately.</div>
+              </div>
+              {{/unless}}
 
               <div class="field">
                 <label>Reset password</label>

@@ -28,6 +28,15 @@ export class ExerciseDto {
   @ApiPropertyOptional()
   notes?: string;
 
+  @ApiPropertyOptional({ enum: ['beginner', 'intermediate', 'advanced'] })
+  difficultyLevel?: 'beginner' | 'intermediate' | 'advanced';
+  @ApiPropertyOptional()
+  regressionId?: string;
+  @ApiPropertyOptional()
+  progressionId?: string;
+  @ApiPropertyOptional({ type: [String] })
+  contraindications?: string[];
+
   @ApiProperty()
   createdAt!: string;
 

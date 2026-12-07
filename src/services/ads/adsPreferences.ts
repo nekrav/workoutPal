@@ -2,7 +2,7 @@ import {getSetting, setSetting} from '../../database/workoutDatabase';
 
 /**
  * Whether the user has removed ads (the "ad-free" upgrade). Persisted in the
- * same app_settings store as the rest of WorkoutPal's local preferences.
+ * same app_settings store as the rest of RepBreak's local preferences.
  *
  * NOTE: flipping this flag is the *entitlement* half of the ad-free upgrade. In
  * production it must only be set after a successful in-app purchase (StoreKit /

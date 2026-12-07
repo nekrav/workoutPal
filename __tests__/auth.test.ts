@@ -4,6 +4,10 @@
 
 import type {UserRecord} from '../src/database/workoutDatabase';
 
+jest.mock('../src/services/api/backendConfig', () => ({
+  LOCAL_MOCK_BACKEND_ENABLED: true,
+}));
+
 // In-memory stand-in for the SQLite user store + mockSettings, so the auth API's
 // mock backend can be exercised without a real database.
 const mockUsers = new Map<string, UserRecord>();
@@ -42,8 +46,11 @@ import {
   clearSessionToken,
   fetchProfile,
   hashPassword,
+  isOfflineAdminAccountId,
   loadSessionToken,
+  normalizeAccount,
   normalizeEmail,
+  resendVerificationEmail,
   saveSessionToken,
   signIn,
   signUp,
@@ -69,6 +76,12 @@ describe('validation', () => {
   it('requires an 8+ character password', () => {
     expect(() => validatePassword('short')).toThrow(AuthError);
     expect(() => validatePassword('longenough')).not.toThrow();
+  });
+
+  it('identifies the offline admin account independently of build mode', () => {
+    expect(isOfflineAdminAccountId('offline_admin')).toBe(true);
+    expect(isOfflineAdminAccountId('user_123')).toBe(false);
+    expect(isOfflineAdminAccountId(null)).toBe(false);
   });
 
   it('hashes passwords deterministically and never stores plaintext', () => {
@@ -189,5 +202,60 @@ describe('session persistence', () => {
 
     await clearSessionToken();
     expect(await loadSessionToken()).toBeNull();
+  });
+});
+
+describe('email verification (mock backend)', () => {
+  it('models local accounts as already verified', async () => {
+    const session = await signUp({
+      displayName: 'Alex',
+      email: 'alex@example.com',
+      password: 'password123',
+    });
+    expect(session.account.emailVerified).toBe(true);
+    await expect(fetchProfile(session.token)).resolves.toMatchObject({
+      emailVerified: true,
+    });
+  });
+
+  it('treats the offline admin as verified', async () => {
+    const session = await signIn({
+      email: 'admin@admin.com',
+      password: '1215Girard!',
+    });
+    expect(session.account.emailVerified).toBe(true);
+  });
+
+  it('has nothing to resend for a local account', async () => {
+    const session = await signUp({
+      displayName: 'Alex',
+      email: 'alex@example.com',
+      password: 'password123',
+    });
+    await expect(resendVerificationEmail(session.token)).rejects.toMatchObject({
+      code: 'already-verified',
+    });
+  });
+});
+
+describe('normalizeAccount', () => {
+  const base = {
+    id: 'user_1',
+    email: 'alex@example.com',
+    displayName: 'Alex',
+    createdAt: '2026-01-01T00:00:00.000Z',
+  };
+
+  it('keeps an explicit flag from a verification-aware server', () => {
+    expect(
+      normalizeAccount({...base, emailVerified: false}).emailVerified,
+    ).toBe(false);
+    expect(normalizeAccount({...base, emailVerified: true}).emailVerified).toBe(
+      true,
+    );
+  });
+
+  it('treats a missing flag (pre-verification server) as verified', () => {
+    expect(normalizeAccount(base).emailVerified).toBe(true);
   });
 });

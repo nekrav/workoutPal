@@ -40,6 +40,9 @@ export class SessionLog {
   @Column({ name: 'actual_seconds', type: 'integer', default: 0 })
   actualSeconds!: number;
 
+  @Column({ type: 'integer', nullable: true })
+  quantity!: number | null;
+
   @Column({ type: 'integer', default: 0 })
   xp!: number;
 

@@ -5,8 +5,16 @@ coverage
 .gitignore
 .env
 .env.*
+demo-accounts.txt
+source.tar.gz
+deploy
 *.log
 Dockerfile
 .dockerignore
 docker-compose.yml
 README.md
+backups
+*.dump
+*.tgz
+*.tar.gz
+*.tsbuildinfo

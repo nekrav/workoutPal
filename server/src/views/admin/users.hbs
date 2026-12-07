@@ -22,7 +22,7 @@
               {{#each users}}
               <tr>
                 <td><a href="/admin/users/{{this.id}}">{{this.displayName}}</a></td>
-                <td class="muted">{{this.email}}</td>
+                <td class="muted">{{this.email}} {{#if this.emailVerifiedAt}}<span class="badge verified" title="Email verified {{formatDateTime this.emailVerifiedAt}}">verified</span>{{else}}<span class="badge unverified" title="Not on the leaderboard until the email is verified">unverified</span>{{/if}}</td>
                 <td><span class="badge {{this.role}}">{{this.role}}</span></td>
                 <td><span class="badge {{this.status}}">{{this.status}}</span></td>
                 <td class="muted">{{formatDate this.createdAt}}</td>

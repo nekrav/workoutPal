@@ -1,0 +1,57 @@
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: repbreak_demo
+      POSTGRES_USER: repbreak
+      POSTGRES_PASSWORD: ${DATABASE_PASSWORD:?Set DATABASE_PASSWORD}
+    volumes:
+      - repbreak_data:/var/lib/postgresql/data
+    mem_limit: 512m
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U repbreak -d repbreak_demo']
+      interval: 5s
+      timeout: 5s
+      retries: 20
+  api:
+    build:
+      context: ..
+    image: repbreak-demo-api:latest
+    restart: unless-stopped
+    env_file: ../.env
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      TZ: UTC
+      DATABASE_HOST: db
+      DATABASE_PORT: 5432
+      DATABASE_USER: repbreak
+      DATABASE_NAME: repbreak_demo
+      DATABASE_SYNCHRONIZE: 'false'
+      DATABASE_SSL: 'false'
+      CORS_ORIGINS: https://siteclinch.com
+      PUBLIC_BASE_PATH: /demos/repbreak
+      # Verification links in emails point here. SMTP_URL / SMTP_FROM (the same
+      # variables the trader API on this host uses) and the other MAIL_*/SMTP_*
+      # settings are read from ../.env (see .env.example). Without SMTP_URL the
+      # emails are only logged and /health reports "mail":"log".
+      PUBLIC_URL: https://siteclinch.com/demos/repbreak
+      EMAIL_VERIFICATION_REQUIRED: 'false'
+      SEED_DEMO_DATA: 'false'
+      DEMO_DEPLOYMENT: 'true'
+    ports:
+      - '127.0.0.1:3540:3000'
+    depends_on:
+      db:
+        condition: service_healthy
+    mem_limit: 768m
+    command: ['sh', '-c', 'node dist/database/seeds/run-seed.js && exec node dist/main.js']
+    healthcheck:
+      test: ['CMD', 'node', '-e', "fetch('http://127.0.0.1:3000/health').then(async r=>{if(!r.ok || (await r.json()).database!=='up')process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      start_period: 60s
+      retries: 5
+volumes:
+  repbreak_data:

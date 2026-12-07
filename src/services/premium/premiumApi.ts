@@ -1,8 +1,12 @@
 import {Platform} from 'react-native';
 import type {Purchase} from 'react-native-iap';
 
-import {loadSessionToken, USE_MOCK_BACKEND} from '../api/authApi';
-import {PREMIUM_PRODUCT_ID} from './premiumRules';
+import {
+  AUTH_BASE_URL,
+  loadSessionToken,
+  USE_MOCK_BACKEND,
+} from '../api/authApi';
+import {premiumProductId} from './premiumRules';
 
 export type PremiumEntitlementResponse = {
   active: boolean;
@@ -11,15 +15,18 @@ export type PremiumEntitlementResponse = {
 };
 
 /**
- * Sends the store proof to WorkoutPal's backend. The backend, not this client,
+ * Sends the store proof to RepBreak's backend. The backend, not this client,
  * decides whether a production purchase is genuine.
  */
 export async function verifyPremiumPurchase(
   purchase: Purchase,
 ): Promise<PremiumEntitlementResponse> {
   if (USE_MOCK_BACKEND) {
+    const expectedProductId = premiumProductId(
+      Platform.OS === 'ios' ? 'ios' : 'android',
+    );
     return {
-      active: purchase.productId === PREMIUM_PRODUCT_ID,
+      active: purchase.productId === expectedProductId,
       productId: purchase.productId,
       platform: Platform.OS === 'ios' ? 'ios' : 'android',
     };
@@ -27,32 +34,29 @@ export async function verifyPremiumPurchase(
 
   const token = await loadSessionToken();
   if (!token) {
-    throw new Error('Sign in before restoring or buying WorkoutPal Premium.');
+    throw new Error('Sign in before restoring or buying RepBreak Premium.');
   }
 
-  const response = await fetch(
-    'https://api.workoutpal.com/v1/purchases/verify',
-    {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${token}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        platform: Platform.OS,
-        productId: purchase.productId,
-        transactionId: purchase.transactionId ?? null,
-        receipt: purchase.transactionReceipt,
-        purchaseToken: purchase.purchaseToken ?? null,
-      }),
+  const response = await fetch(`${AUTH_BASE_URL}/v1/purchases/verify`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
     },
-  );
+    body: JSON.stringify({
+      platform: Platform.OS,
+      productId: purchase.productId,
+      transactionId: purchase.transactionId ?? null,
+      receipt: purchase.transactionReceipt,
+      purchaseToken: purchase.purchaseToken ?? null,
+    }),
+  });
 
   if (!response.ok) {
     throw new Error(
       response.status === 409
-        ? 'This store purchase is already linked to another WorkoutPal account.'
-        : 'WorkoutPal could not verify this store purchase.',
+        ? 'This store purchase is already linked to another RepBreak account.'
+        : 'RepBreak could not verify this store purchase.',
     );
   }
 
@@ -69,13 +73,12 @@ export async function fetchPremiumEntitlement(): Promise<PremiumEntitlementRespo
     return {active: false, productId: null, platform: null};
   }
 
-  const response = await fetch(
-    'https://api.workoutpal.com/v1/purchases/entitlement',
-    {headers: {Authorization: `Bearer ${token}`}},
-  );
+  const response = await fetch(`${AUTH_BASE_URL}/v1/purchases/entitlement`, {
+    headers: {Authorization: `Bearer ${token}`},
+  });
 
   if (!response.ok) {
-    throw new Error('WorkoutPal could not load your premium status.');
+    throw new Error('RepBreak could not load your premium status.');
   }
 
   return (await response.json()) as PremiumEntitlementResponse;

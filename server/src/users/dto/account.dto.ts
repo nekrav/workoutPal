@@ -15,6 +15,14 @@ export class AccountDto {
   displayName!: string;
 
   @ApiProperty({
+    example: false,
+    description:
+      'Whether the owner has confirmed this email via the verification link. ' +
+      'Accounts work either way; only the leaderboard requires `true`.',
+  })
+  emailVerified!: boolean;
+
+  @ApiProperty({
     example: '2026-07-09T12:34:56.000Z',
     description: 'ISO-8601 creation timestamp.',
   })

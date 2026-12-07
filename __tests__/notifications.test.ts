@@ -3,7 +3,13 @@
  */
 
 import type {DailyWorkoutPlan, Exercise} from '../src/models';
-import {scheduleDailyWorkoutPlans} from '../src/services/notifications';
+import {
+  scheduleDailyWorkoutPlans,
+  getLatestDisplayedWorkoutRequest,
+  subscribeToWorkoutNotificationOpens,
+} from '../src/services/notifications';
+const mockDisplayed = jest.fn(async () => [] as any[]);
+let mockForeground: ((event: any) => void) | undefined;
 
 const mockCreateTriggerNotification = jest.fn<
   Promise<void>,
@@ -13,11 +19,16 @@ const mockCreateTriggerNotification = jest.fn<
 jest.mock('@notifee/react-native', () => ({
   __esModule: true,
   default: {
+    getDisplayedNotifications: () => mockDisplayed(),
+    onForegroundEvent: (handler: (event: any) => void) => {
+      mockForeground = handler;
+      return jest.fn();
+    },
     createTriggerNotification: (notification: unknown, trigger: unknown) =>
       mockCreateTriggerNotification(notification, trigger),
   },
   AuthorizationStatus: {AUTHORIZED: 1, PROVISIONAL: 2},
-  EventType: {PRESS: 1},
+  EventType: {PRESS: 1, DELIVERED: 3},
   TriggerType: {TIMESTAMP: 0},
 }));
 
@@ -46,6 +57,54 @@ const plan: DailyWorkoutPlan = {
   createdAt: '2026-07-10T00:00:00.000Z',
   updatedAt: '2026-07-10T00:00:00.000Z',
 };
+
+it('finds the latest displayed workout rather than relying on notification array order', async () => {
+  mockDisplayed.mockResolvedValueOnce([
+    {
+      notification: {
+        data: {exerciseId: 'new', durationSeconds: '90', scheduledAt: '200'},
+      },
+    },
+    {notification: {data: {exerciseId: 'old', scheduledAt: '100'}}},
+    {notification: {data: {other: 'unrelated'}}},
+  ]);
+  await expect(getLatestDisplayedWorkoutRequest()).resolves.toMatchObject({
+    exerciseId: 'new',
+    durationSeconds: 90,
+  });
+});
+it('orders legacy iOS reminders using the OS delivery date', async () => {
+  mockDisplayed.mockResolvedValueOnce([
+    {date: '2026-10-19T10:00:00Z', notification: {data: {exerciseId: 'old'}}},
+    {date: '2026-10-19T11:00:00Z', notification: {data: {exerciseId: 'new'}}},
+  ]);
+  await expect(getLatestDisplayedWorkoutRequest()).resolves.toMatchObject({
+    exerciseId: 'new',
+  });
+});
+
+it('handles delivery separately from taps and ignores malformed payloads', () => {
+  const opened = jest.fn();
+  const delivered = jest.fn();
+  subscribeToWorkoutNotificationOpens(opened, delivered);
+  mockForeground?.({
+    type: 3,
+    detail: {
+      notification: {data: {exerciseId: 'push', durationSeconds: '120'}},
+    },
+  });
+  expect(delivered).toHaveBeenCalledWith(
+    expect.objectContaining({exerciseId: 'push', durationSeconds: 120}),
+  );
+  expect(opened).not.toHaveBeenCalled();
+  mockForeground?.({
+    type: 1,
+    detail: {notification: {data: {exerciseId: 'push'}}},
+  });
+  expect(opened).toHaveBeenCalledTimes(1);
+  mockForeground?.({type: 3, detail: {notification: {data: {exerciseId: ''}}}});
+  expect(delivered).toHaveBeenCalledTimes(1);
+});
 
 describe('daily workout notifications', () => {
   beforeEach(() => {

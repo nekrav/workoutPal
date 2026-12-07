@@ -5,6 +5,7 @@ import {
 } from './dto/leaderboard.dto';
 
 export interface RankInput {
+  playerId?: string;
   name: string;
   score: number;
   isCurrentUser: boolean;
@@ -21,10 +22,12 @@ export function buildLeaderboard(
   players: RankInput[],
   scope: LeaderboardScope,
   topN: number = DEFAULT_TOP_N,
+  hidden: ReadonlySet<string> = new Set(),
 ): LeaderboardDto {
   const ranked: LeaderboardEntryDto[] = [...players]
     .sort((a, b) => b.score - a.score)
     .map((player, index) => ({
+      ...(player.playerId ? { playerId: player.playerId } : {}),
       rank: index + 1,
       name: player.name,
       score: player.score,
@@ -33,7 +36,9 @@ export function buildLeaderboard(
 
   return {
     scope,
-    entries: ranked.slice(0, topN),
+    entries: ranked
+      .filter((player) => !player.playerId || !hidden.has(player.playerId))
+      .slice(0, topN),
     currentUserEntry: ranked.find((entry) => entry.isCurrentUser) ?? null,
     totalPlayers: ranked.length,
   };

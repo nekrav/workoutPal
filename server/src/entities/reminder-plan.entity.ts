@@ -55,6 +55,9 @@ export class ReminderPlan {
   @Column({ name: 'exercise_id', type: 'varchar', length: 128, nullable: true })
   exerciseId!: string | null;
 
+  @Column({ name: 'exercise_ids', type: 'jsonb', nullable: true })
+  exerciseIds!: string[] | null;
+
   @Column({ type: 'boolean', default: true })
   enabled!: boolean;
 

@@ -1,74 +1,33 @@
-export const PREMIUM_PRODUCT_ID =
-  'com.milleniumgroup.workoutpal.premium.lifetime';
+export const IOS_PREMIUM_PRODUCT_ID = 'repbreakliftime';
+export const ANDROID_PREMIUM_PRODUCT_ID =
+  'com.milleniumgroup.repbreak.premium.lifetime';
 
-export const FREE_DAILY_PLAN_LIMIT = 2;
-
-export type DailyPlanAccessReason =
-  | 'account-required'
-  | 'premium-required'
-  | null;
-
-export type PremiumFeatureKey =
-  | 'advanced-coach'
-  | 'adaptive-progression'
-  | 'deep-stats';
-
-export type PremiumFeatureAccess = {
-  allowed: boolean;
-  reason: 'premium-required' | null;
-  label: string;
-};
-
-export type DailyPlanCreationAccess = {
-  allowed: boolean;
-  reason: DailyPlanAccessReason;
-};
-
-export function premiumFeatureAccess(options: {
-  isPremium: boolean;
-  feature: PremiumFeatureKey;
-}): PremiumFeatureAccess {
-  if (options.isPremium) {
-    return {allowed: true, reason: null, label: 'Premium active'};
-  }
-
-  const labels: Record<PremiumFeatureKey, string> = {
-    'advanced-coach': 'Premium unlocks deeper coach reasoning.',
-    'adaptive-progression': 'Premium unlocks automatic progression tuning.',
-    'deep-stats': 'Premium unlocks advanced stats insights.',
-  };
-
-  return {
-    allowed: false,
-    reason: 'premium-required',
-    label: labels[options.feature],
-  };
-}
-
-export function dailyPlanCreationAccess(options: {
-  isSignedIn: boolean;
-  isPremium: boolean;
-  existingPlanCount: number;
-  isEditing: boolean;
-}): DailyPlanCreationAccess {
-  if (
-    options.isEditing ||
-    options.isPremium ||
-    options.existingPlanCount < FREE_DAILY_PLAN_LIMIT
-  ) {
-    return {allowed: true, reason: null};
-  }
-
-  return {
-    allowed: false,
-    reason: options.isSignedIn ? 'premium-required' : 'account-required',
-  };
+export function premiumProductId(platform: 'ios' | 'android'): string {
+  return platform === 'ios'
+    ? IOS_PREMIUM_PRODUCT_ID
+    : ANDROID_PREMIUM_PRODUCT_ID;
 }
 
 export function hasLifetimePurchase(
   purchases: ReadonlyArray<{productId: string}>,
+  expectedProductId: string,
 ): boolean {
-  return purchases.some(purchase => purchase.productId === PREMIUM_PRODUCT_ID);
+  return purchases.some(purchase => purchase.productId === expectedProductId);
+}
+
+export function isCancelledPurchaseError(error: unknown): boolean {
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    'code' in error &&
+    (error as {code?: unknown}).code === 'E_USER_CANCELLED'
+  );
+}
+
+export function isPendingPurchase(purchase: {
+  purchaseStateAndroid?: number;
+}): boolean {
+  return purchase.purchaseStateAndroid === 2;
 }
 
 export function premiumStorageKey(accountId: string): string {

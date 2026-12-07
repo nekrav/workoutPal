@@ -3,83 +3,43 @@
  */
 
 import {
-  FREE_DAILY_PLAN_LIMIT,
-  PREMIUM_PRODUCT_ID,
-  dailyPlanCreationAccess,
+  ANDROID_PREMIUM_PRODUCT_ID,
+  IOS_PREMIUM_PRODUCT_ID,
   hasLifetimePurchase,
+  isCancelledPurchaseError,
+  isPendingPurchase,
   premiumStorageKey,
   resolvePremiumStatus,
   mockBackendEnabledForBuild,
+  premiumProductId,
 } from '../src/services/premium/premiumRules';
 
 describe('premium access rules', () => {
-  it('uses a stable non-consumable product identifier', () => {
-    expect(PREMIUM_PRODUCT_ID).toBe(
-      'com.milleniumgroup.workoutpal.premium.lifetime',
+  it('uses the confirmed iOS product ID without changing Android', () => {
+    expect(IOS_PREMIUM_PRODUCT_ID).toBe('repbreakliftime');
+    expect(ANDROID_PREMIUM_PRODUCT_ID).toBe(
+      'com.milleniumgroup.repbreak.premium.lifetime',
     );
-  });
-
-  it('allows two free daily workout plans', () => {
-    expect(FREE_DAILY_PLAN_LIMIT).toBe(2);
-    expect(
-      dailyPlanCreationAccess({
-        isSignedIn: false,
-        isPremium: false,
-        existingPlanCount: 1,
-        isEditing: false,
-      }),
-    ).toEqual({allowed: true, reason: null});
-  });
-
-  it('requires account signup at the free limit when signed out', () => {
-    expect(
-      dailyPlanCreationAccess({
-        isSignedIn: false,
-        isPremium: false,
-        existingPlanCount: 2,
-        isEditing: false,
-      }),
-    ).toEqual({allowed: false, reason: 'account-required'});
-  });
-
-  it('requires premium at the free limit when signed in', () => {
-    expect(
-      dailyPlanCreationAccess({
-        isSignedIn: true,
-        isPremium: false,
-        existingPlanCount: 2,
-        isEditing: false,
-      }),
-    ).toEqual({allowed: false, reason: 'premium-required'});
-  });
-
-  it('allows premium accounts unlimited plans and always allows edits', () => {
-    expect(
-      dailyPlanCreationAccess({
-        isSignedIn: true,
-        isPremium: true,
-        existingPlanCount: 20,
-        isEditing: false,
-      }),
-    ).toEqual({allowed: true, reason: null});
-    expect(
-      dailyPlanCreationAccess({
-        isSignedIn: true,
-        isPremium: false,
-        existingPlanCount: 2,
-        isEditing: true,
-      }),
-    ).toEqual({allowed: true, reason: null});
+    expect(premiumProductId('ios')).toBe('repbreakliftime');
+    expect(premiumProductId('android')).toBe(ANDROID_PREMIUM_PRODUCT_ID);
   });
 
   it('recognizes only the lifetime product as premium', () => {
     expect(
-      hasLifetimePurchase([
-        {productId: 'other.product'},
-        {productId: PREMIUM_PRODUCT_ID},
-      ]),
+      hasLifetimePurchase(
+        [
+          {productId: 'other.product'},
+          {productId: IOS_PREMIUM_PRODUCT_ID},
+        ],
+        IOS_PREMIUM_PRODUCT_ID,
+      ),
     ).toBe(true);
-    expect(hasLifetimePurchase([{productId: 'other.product'}])).toBe(false);
+    expect(
+      hasLifetimePurchase(
+        [{productId: ANDROID_PREMIUM_PRODUCT_ID}],
+        IOS_PREMIUM_PRODUCT_ID,
+      ),
+    ).toBe(false);
   });
 
   it('stores entitlement state per account', () => {
@@ -134,5 +94,14 @@ describe('premium access rules', () => {
         backendActive: false,
       }),
     ).toBe('premium');
+  });
+
+  it('distinguishes cancellation and pending Play purchases', () => {
+    expect(isCancelledPurchaseError({code: 'E_USER_CANCELLED'})).toBe(true);
+    expect(isCancelledPurchaseError(new Error('cancel appears in copy'))).toBe(
+      false,
+    );
+    expect(isPendingPurchase({purchaseStateAndroid: 2})).toBe(true);
+    expect(isPendingPurchase({purchaseStateAndroid: 1})).toBe(false);
   });
 });

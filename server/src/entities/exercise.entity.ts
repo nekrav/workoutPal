@@ -48,6 +48,30 @@ export class Exercise {
   @Column({ type: 'text', nullable: true })
   notes!: string | null;
 
+  @Column({
+    name: 'difficulty_level',
+    type: 'varchar',
+    length: 16,
+    nullable: true,
+  })
+  difficultyLevel!: 'beginner' | 'intermediate' | 'advanced' | null;
+  @Column({
+    name: 'regression_id',
+    type: 'varchar',
+    length: 128,
+    nullable: true,
+  })
+  regressionId!: string | null;
+  @Column({
+    name: 'progression_id',
+    type: 'varchar',
+    length: 128,
+    nullable: true,
+  })
+  progressionId!: string | null;
+  @Column({ type: 'jsonb', nullable: true })
+  contraindications!: string[] | null;
+
   @Index('idx_exercises_owner')
   @Column({ name: 'owner_id', type: 'varchar', length: 64, nullable: true })
   ownerId!: string | null;

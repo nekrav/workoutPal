@@ -15,22 +15,25 @@ import {
   type UserRecord,
 } from '../../database/workoutDatabase';
 import {mockBackendEnabledForBuild} from '../premium/premiumRules';
+import {LOCAL_MOCK_BACKEND_ENABLED} from './backendConfig';
 
 /**
- * Client for the WorkoutPal accounts API.
- *
- * `USE_MOCK_BACKEND` routes debug builds to a local SQLite-backed simulation so
- * development and tests work end-to-end. Release builds always use the real
- * API and can never silently fall back to local authentication.
+ * Client for the deployed RepBreak accounts API.
+ * Local authentication requires an explicit opt-in AND a development build.
+ * Ad test mode is independent: Debug still uses Google's official test ads.
  */
-export const AUTH_BASE_URL = 'https://api.workoutpal.com';
-export const USE_MOCK_BACKEND = mockBackendEnabledForBuild(__DEV__);
+export const AUTH_BASE_URL = 'https://siteclinch.com/demos/repbreak';
+export const USE_MOCK_BACKEND =
+  LOCAL_MOCK_BACKEND_ENABLED && mockBackendEnabledForBuild(__DEV__);
 
 export type AuthErrorCode =
   | 'validation'
   | 'email-taken'
   | 'invalid-credentials'
   | 'session-expired'
+  | 'already-verified'
+  | 'rate-limited'
+  | 'unavailable'
   | 'network';
 
 export class AuthError extends Error {
@@ -43,8 +46,18 @@ export class AuthError extends Error {
   }
 }
 
+export type ResendVerificationResult = {
+  /** Where the email went, so the UI can tell the user which inbox to check. */
+  email: string;
+};
+
 const SESSION_TOKEN_KEY = 'auth.token';
 export const OFFLINE_ADMIN_ACCOUNT_ID = 'offline_admin';
+export function isOfflineAdminAccountId(
+  accountId: string | null | undefined,
+): boolean {
+  return accountId === OFFLINE_ADMIN_ACCOUNT_ID;
+}
 const OFFLINE_ADMIN_EMAIL = 'admin@admin.com';
 const OFFLINE_ADMIN_PASSWORD = '1215Girard!';
 const OFFLINE_ADMIN_TOKEN = 'offline_admin_session';
@@ -52,6 +65,7 @@ const OFFLINE_ADMIN_ACCOUNT: Account = {
   id: OFFLINE_ADMIN_ACCOUNT_ID,
   email: OFFLINE_ADMIN_EMAIL,
   displayName: 'Admin',
+  emailVerified: true,
   createdAt: '2026-01-01T00:00:00.000Z',
 };
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -110,10 +124,33 @@ function generateToken(): string {
     .slice(2, 12)}`;
 }
 
+/** What the server sends; `emailVerified` is absent on pre-verification deployments. */
+type RawAccount = Omit<Account, 'emailVerified'> & {emailVerified?: boolean};
+
+/**
+ * Normalises an account from the server. A deployment that predates email
+ * verification omits the flag and cannot send a link, so treating "absent" as
+ * verified avoids nagging those users toward a dead end. A server that knows
+ * about verification always sends an explicit boolean, which wins.
+ */
+export function normalizeAccount(raw: RawAccount): Account {
+  return {
+    id: raw.id,
+    email: raw.email,
+    displayName: raw.displayName,
+    emailVerified:
+      typeof raw.emailVerified === 'boolean' ? raw.emailVerified : true,
+    createdAt: raw.createdAt,
+  };
+}
+
+// The local simulation has no mailbox to receive a link, so it models an
+// account whose address is already confirmed.
 const toAccount = (record: UserRecord): Account => ({
   id: record.id,
   email: record.email,
   displayName: record.displayName,
+  emailVerified: true,
   createdAt: record.createdAt,
 });
 
@@ -129,7 +166,7 @@ function offlineAdminSession(): AuthSession {
 }
 
 // ---------------------------------------------------------------------------
-// Mock backend — SQLite-backed simulation of api.workoutpal.com
+// Mock backend — SQLite-backed simulation of siteclinch.com/demos/repbreak
 // ---------------------------------------------------------------------------
 
 async function mockSignUp(input: SignUpInput): Promise<AuthSession> {
@@ -181,10 +218,20 @@ async function mockFetchProfile(token: string): Promise<Account> {
 }
 
 // ---------------------------------------------------------------------------
-// Real transport — fetch against api.workoutpal.com
+// Real transport — fetch against siteclinch.com/demos/repbreak
 // ---------------------------------------------------------------------------
 
-async function request<T>(path: string, init: RequestInit): Promise<T> {
+/** Per-call overrides for how an HTTP status becomes an AuthError. */
+type StatusErrors = Partial<Record<number, AuthError>>;
+
+const SESSION_EXPIRED = () =>
+  new AuthError('session-expired', 'Please sign in again.');
+
+async function request<T>(
+  path: string,
+  init: RequestInit,
+  statusErrors: StatusErrors = {},
+): Promise<T> {
   let response: Response;
 
   try {
@@ -195,22 +242,39 @@ async function request<T>(path: string, init: RequestInit): Promise<T> {
   } catch {
     throw new AuthError(
       'network',
-      'Could not reach WorkoutPal. Check your connection.',
+      'Could not reach RepBreak. Check your connection.',
     );
   }
 
   if (!response.ok) {
+    const mapped = statusErrors[response.status];
+    if (mapped) {
+      throw mapped;
+    }
     if (response.status === 409) {
       throw new AuthError('email-taken', 'That email already has an account.');
     }
     if (response.status === 401 || response.status === 403) {
       throw new AuthError('invalid-credentials', 'Wrong email or password.');
     }
+    if (response.status === 429) {
+      throw new AuthError(
+        'rate-limited',
+        'Too many attempts. Please wait a minute and try again.',
+      );
+    }
     throw new AuthError('network', 'Something went wrong. Please try again.');
   }
 
   return (await response.json()) as T;
 }
+
+type RawAuthSession = {account: RawAccount; token: string};
+
+const toSession = (raw: RawAuthSession): AuthSession => ({
+  account: normalizeAccount(raw.account),
+  token: raw.token,
+});
 
 // ---------------------------------------------------------------------------
 // Public API — validates, then dispatches to mock or real transport
@@ -225,14 +289,16 @@ export async function signUp(input: SignUpInput): Promise<AuthSession> {
     return mockSignUp(input);
   }
 
-  return request<AuthSession>('/v1/auth/signup', {
-    method: 'POST',
-    body: JSON.stringify({
-      email: normalizeEmail(input.email),
-      password: input.password,
-      displayName: input.displayName.trim(),
+  return toSession(
+    await request<RawAuthSession>('/v1/auth/signup', {
+      method: 'POST',
+      body: JSON.stringify({
+        email: normalizeEmail(input.email),
+        password: input.password,
+        displayName: input.displayName.trim(),
+      }),
     }),
-  });
+  );
 }
 
 export async function signIn(input: SignInInput): Promise<AuthSession> {
@@ -250,13 +316,15 @@ export async function signIn(input: SignInInput): Promise<AuthSession> {
     return mockSignIn(input);
   }
 
-  return request<AuthSession>('/v1/auth/login', {
-    method: 'POST',
-    body: JSON.stringify({
-      email: normalizeEmail(input.email),
-      password: input.password,
+  return toSession(
+    await request<RawAuthSession>('/v1/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({
+        email: normalizeEmail(input.email),
+        password: input.password,
+      }),
     }),
-  });
+  );
 }
 
 export async function fetchProfile(token: string): Promise<Account> {
@@ -268,11 +336,97 @@ export async function fetchProfile(token: string): Promise<Account> {
     return mockFetchProfile(token);
   }
 
-  const {account} = await request<{account: Account}>('/v1/auth/me', {
-    method: 'GET',
-    headers: {Authorization: `Bearer ${token}`},
-  });
-  return account;
+  const {account} = await request<{account: RawAccount}>(
+    '/v1/auth/me',
+    {
+      method: 'GET',
+      headers: {Authorization: `Bearer ${token}`},
+    },
+    {401: SESSION_EXPIRED()},
+  );
+  return normalizeAccount(account);
+}
+
+export async function deleteAccount(token: string): Promise<void> {
+  if (token === OFFLINE_ADMIN_TOKEN || USE_MOCK_BACKEND) {
+    throw new AuthError(
+      'unavailable',
+      'This account is not stored on the server.',
+    );
+  }
+
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 15_000);
+  let response: Response;
+  try {
+    response = await fetch(`${AUTH_BASE_URL}/v1/auth/me`, {
+      method: 'DELETE',
+      headers: {Authorization: `Bearer ${token}`},
+      signal: controller.signal,
+    });
+  } catch {
+    throw new AuthError(
+      'network',
+      'Could not confirm deletion. Check your connection and try again.',
+    );
+  } finally {
+    clearTimeout(timeout);
+  }
+
+  if (response.status === 204) {
+    return;
+  }
+  if (response.status === 401) {
+    throw SESSION_EXPIRED();
+  }
+  if (response.status === 403) {
+    throw new AuthError('unavailable', 'This account cannot be deleted here.');
+  }
+  if (response.status === 429) {
+    throw new AuthError('rate-limited', 'Wait a minute before trying again.');
+  }
+  throw new AuthError(
+    'unavailable',
+    'RepBreak could not confirm account deletion.',
+  );
+}
+
+/**
+ * Asks the server to email a fresh verification link to the signed-in
+ * account. Maps the server's precise statuses so the UI can phrase each one:
+ * 409 already verified, 429 resend cooldown, 503 mailer outage.
+ */
+export async function resendVerificationEmail(
+  token: string,
+): Promise<ResendVerificationResult> {
+  if (token === OFFLINE_ADMIN_TOKEN || USE_MOCK_BACKEND) {
+    // Neither the offline admin nor the local simulation has a mailbox; both
+    // model an already-confirmed account, so there is nothing to resend.
+    throw new AuthError('already-verified', 'Your email is already confirmed.');
+  }
+
+  return request<ResendVerificationResult>(
+    '/v1/auth/resend-verification',
+    {
+      method: 'POST',
+      headers: {Authorization: `Bearer ${token}`},
+    },
+    {
+      401: SESSION_EXPIRED(),
+      409: new AuthError(
+        'already-verified',
+        'Your email is already confirmed.',
+      ),
+      429: new AuthError(
+        'rate-limited',
+        'A link was sent a moment ago. Wait a minute before requesting another.',
+      ),
+      503: new AuthError(
+        'unavailable',
+        "We couldn't send the email right now. Please try again in a few minutes.",
+      ),
+    },
+  );
 }
 
 // ---------------------------------------------------------------------------

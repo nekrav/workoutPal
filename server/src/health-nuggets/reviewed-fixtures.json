@@ -1,0 +1,38 @@
+[
+  {
+    "id": "5e0aea953e6e5ac19ca3c8ba",
+    "title": "Exercise and Physical Fitness",
+    "body": "Exercise is anything that gets your body moving. Regular exercise is one of the best things you can do for your health. It has many benefits, including improving your overall health and fitness, and reducing your risk for many chronic (long-term) diseases.",
+    "category": "movement",
+    "sourceName": "MedlinePlus, National Library of Medicine",
+    "sourceUrl": "https://medlineplus.gov/exerciseandphysicalfitness.html",
+    "sourceUpdatedAt": null
+  },
+  {
+    "id": "a6e92e51b1f6842ead8d294c",
+    "title": "Healthy Sleep",
+    "body": "While you are sleeping your brain and body functions are still active. Sleep is a natural process that helps your body restore energy, supports learning and memory, and keeps you healthy.",
+    "category": "sleep",
+    "sourceName": "MedlinePlus, National Library of Medicine",
+    "sourceUrl": "https://medlineplus.gov/healthysleep.html",
+    "sourceUpdatedAt": null
+  },
+  {
+    "id": "8a15c670ddabcc974fcd1f52",
+    "title": "Stress",
+    "body": "Stress is how your brain and body respond to a challenge or demand. When you are stressed, your body releases certain hormones. Hormones are chemicals that travel in your bloodstream and control how different parts of your body work. The hormones that are released when you are stressed make you alert and ready to act. They can raise your blood pressure, heart rate, and blood glucose (blood sugar) levels. This response is sometimes called a \"fight or flight\" response.",
+    "category": "stress",
+    "sourceName": "MedlinePlus, National Library of Medicine",
+    "sourceUrl": "https://medlineplus.gov/stress.html",
+    "sourceUpdatedAt": null
+  },
+  {
+    "id": "3a820e6970c81c5725f46a06",
+    "title": "Nutrition",
+    "body": "Good nutrition means choosing foods and drinks that support your health. It involves regularly eating healthy foods that give your body the energy and nutrients it needs every day. Nutrients include proteins, carbohydrates, fats, vitamins, minerals, and water. Healthy eating can look different depending on your preferences, cultural traditions, and budget.",
+    "category": "nutrition",
+    "sourceName": "MedlinePlus, National Library of Medicine",
+    "sourceUrl": "https://medlineplus.gov/nutrition.html",
+    "sourceUpdatedAt": null
+  }
+]

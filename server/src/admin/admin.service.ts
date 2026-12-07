@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { SyncService } from '../sync/sync.service';
 
 import { ExercisesService } from '../exercises/exercises.service';
 import { RemindersService } from '../reminders/reminders.service';
@@ -22,6 +23,7 @@ export interface DashboardStats {
 }
 
 export interface UserDetail {
+  mobileSync: Awaited<ReturnType<SyncService['get']>>;
   user: User;
   stats: Awaited<ReturnType<SessionsService['statsForUser']>>;
   workouts: Awaited<ReturnType<WorkoutsService['listForUser']>>;
@@ -39,6 +41,7 @@ export class AdminService {
     private readonly workouts: WorkoutsService,
     private readonly sessions: SessionsService,
     private readonly reminders: RemindersService,
+    private readonly sync: SyncService,
   ) {}
 
   async getDashboard(): Promise<DashboardStats> {
@@ -96,6 +99,7 @@ export class AdminService {
 
     return {
       user,
+      mobileSync: await this.sync.get(id),
       stats,
       workouts,
       reminders,

@@ -1,4 +1,7 @@
 import { Module } from '@nestjs/common';
+import { LandingModule } from './landing/landing.module';
+import { HealthNuggetsModule } from './health-nuggets/health-nuggets.module';
+import { SyncModule } from './sync/sync.module';
 import { APP_FILTER, APP_GUARD, APP_PIPE } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 
@@ -29,11 +32,14 @@ import { WorkoutsModule } from './workouts/workouts.module';
     ExercisesModule,
     WorkoutsModule,
     SessionsModule,
+    SyncModule,
     RemindersModule,
     LeaderboardModule,
     PurchasesModule,
     AdminModule,
     HealthModule,
+    HealthNuggetsModule,
+    LandingModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: ThrottlerGuard },

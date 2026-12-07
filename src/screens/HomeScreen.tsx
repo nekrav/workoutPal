@@ -2,26 +2,43 @@ import React from 'react';
 import {Pressable, ScrollView, StyleSheet, Text, View} from 'react-native';
 
 import {Button} from '../components/Button';
-import {DailyGoalMeter} from '../components/DailyGoalMeter';
+import {BrandMark} from '../components/BrandMark';
+import {HealthNuggetCard} from '../components/HealthNuggetCard';
+import {DailyGoalCard} from '../components/DailyGoalCard';
+import {MuscleBodyMap} from '../components/MuscleBodyMap';
+import type {MuscleGroup} from '../models';
 import {Pill} from '../components/Pill';
-import type {Exercise} from '../models';
+import type {Exercise, MuscleActivityCounts} from '../models';
 import type {CoachRecommendation} from '../services/coach';
 import type {GamificationSummary} from '../services/gamification';
-import type {PremiumFeatureAccess} from '../services/premium';
-import {colors, radii, spacing, type} from '../theme';
+
+import {
+  useThemedStyles,
+  type ThemeColors,
+  radii,
+  spacing,
+  type,
+} from '../theme';
 import {formatMillisAsWait, formatMuscleGroup} from '../utils/format';
 
 type HomeScreenProps = {
+  remindedExercise?: Exercise | null;
+  remindedDurationSeconds?: number | null;
+  onStartReminder?: () => void;
+  todayMuscleCounts: MuscleActivityCounts | null;
+  plannedMuscleCounts: MuscleActivityCounts;
+  muscleMapError: boolean;
   streak: number;
   totalXp: number;
   todayCompleted: number;
   dailyGoal: number;
+  todayKey: string;
   nextReminderMs: number | null;
   hasReminderPlans: boolean;
   suggestions: Exercise[];
   todaysCoach: CoachRecommendation;
   gamification: GamificationSummary;
-  advancedCoachAccess: PremiumFeatureAccess;
+
   firstRunPlanReady?: boolean;
   accountName: string | null;
   assessmentSummary?: string | null;
@@ -31,6 +48,9 @@ type HomeScreenProps = {
   onOpenPlans: () => void;
   onGoToReminders: () => void;
   onOpenAccount: () => void;
+  onSelectMuscle?: (group: MuscleGroup) => void;
+  onOpenWeeklyFocus?: () => void;
+  weeklyFocusLabel?: string;
 };
 
 function accountInitials(displayName: string): string {
@@ -49,16 +69,23 @@ function accountInitials(displayName: string): string {
  * the next reminder, and a couple of quick picks. Nothing else to think about.
  */
 export function HomeScreen({
+  remindedExercise,
+  remindedDurationSeconds,
+  onStartReminder,
+  todayMuscleCounts,
+  plannedMuscleCounts,
+  muscleMapError,
   streak,
   totalXp,
   todayCompleted,
   dailyGoal,
+  todayKey,
   nextReminderMs,
   hasReminderPlans,
   suggestions,
   todaysCoach,
   gamification,
-  advancedCoachAccess,
+
   firstRunPlanReady,
   accountName,
   assessmentSummary,
@@ -68,7 +95,11 @@ export function HomeScreen({
   onOpenPlans,
   onGoToReminders,
   onOpenAccount,
+  onSelectMuscle,
+  onOpenWeeklyFocus,
+  weeklyFocusLabel,
 }: HomeScreenProps): JSX.Element {
+  const styles = useThemedStyles(createStyles);
   const goalMet = todayCompleted >= dailyGoal;
   const activeQuest =
     gamification.quests.find(quest => !quest.complete) ??
@@ -87,7 +118,10 @@ export function HomeScreen({
       contentContainerStyle={styles.content}
       showsVerticalScrollIndicator={false}>
       <View style={styles.headerRow}>
-        <Text style={styles.brand}>WorkoutPal</Text>
+        <View style={styles.brandRow}>
+          <BrandMark />
+          <Text style={styles.brand}>RepBreak</Text>
+        </View>
         <View style={styles.statChips}>
           <View style={[styles.statChip, styles.statChipStreak]}>
             <Text style={styles.statChipText}>🔥 {streak}</Text>
@@ -111,16 +145,49 @@ export function HomeScreen({
         </View>
       </View>
 
+      <View style={styles.card}>
+        <DailyGoalCard
+          completed={todayCompleted}
+          goal={dailyGoal}
+          dateKey={todayKey}
+        />
+      </View>
+
       <View style={styles.heroCard}>
-        <Text style={styles.heroTitle}>{heroTitle}</Text>
+        {remindedExercise ? (
+          <Text style={styles.heroSubtitle}>From your reminder</Text>
+        ) : null}
+        <Text style={styles.heroTitle}>
+          {remindedExercise?.name ?? heroTitle}
+        </Text>
         <Text style={styles.heroSubtitle}>
-          A few minutes of movement resets your body and your focus.
+          {remindedExercise
+            ? `${Math.max(
+                1,
+                Math.round(
+                  (remindedDurationSeconds ??
+                    remindedExercise.durationMinutes * 60) / 60,
+                ),
+              )} min · Ready when you are.`
+            : 'A few minutes of movement resets your body and your focus.'}
         </Text>
         <Button
-          label="Start a break"
-          accessibilityLabel="Start a random movement break"
+          label={
+            remindedExercise
+              ? `Start ${remindedExercise.name}`
+              : 'Start a break'
+          }
+          accessibilityLabel={
+            remindedExercise
+              ? `Start reminded exercise: ${remindedExercise.name}`
+              : 'Start a random movement break'
+          }
           variant="gold"
-          onPress={onStartRandom}
+          onPress={
+            remindedExercise && onStartReminder
+              ? onStartReminder
+              : onStartRandom
+          }
         />
         <Pressable
           accessibilityRole="button"
@@ -136,6 +203,8 @@ export function HomeScreen({
           </Text>
         </Pressable>
       </View>
+
+      <HealthNuggetCard />
 
       {firstRunPlanReady ? (
         <Pressable
@@ -194,9 +263,6 @@ export function HomeScreen({
               : `Level ${gamification.rank.level + 1}`}{' '}
             · {rankProgress}%
           </Text>
-          {!advancedCoachAccess.allowed ? (
-            <Text style={styles.premiumHint}>{advancedCoachAccess.label}</Text>
-          ) : null}
         </View>
         <Button
           label="Start coach pick"
@@ -206,8 +272,22 @@ export function HomeScreen({
         />
       </View>
 
-      <View style={styles.card}>
-        <DailyGoalMeter completed={todayCompleted} goal={dailyGoal} />
+      <View style={styles.muscleMapSection}>
+        {todayMuscleCounts ? (
+          <MuscleBodyMap
+            onSelectMuscle={onSelectMuscle}
+            onOpenWeeklyFocus={onOpenWeeklyFocus}
+            weeklyFocusLabel={weeklyFocusLabel}
+            counts={todayMuscleCounts}
+            plannedCounts={plannedMuscleCounts}
+          />
+        ) : (
+          <Text style={styles.exerciseMeta}>
+            {muscleMapError
+              ? 'Today’s muscle activity is unavailable. Reopen Home to retry.'
+              : 'Loading today’s muscle map…'}
+          </Text>
+        )}
       </View>
 
       <Text style={styles.sectionTitle}>Quick picks</Text>
@@ -241,243 +321,260 @@ export function HomeScreen({
   );
 }
 
-const styles = StyleSheet.create({
-  content: {
-    paddingBottom: 120,
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.lg,
-  },
-  headerRow: {
-    alignItems: 'center',
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginBottom: spacing.lg,
-  },
-  brand: {
-    color: colors.primary,
-    fontSize: 22,
-    fontWeight: '900',
-    letterSpacing: -0.5,
-  },
-  statChips: {
-    flexDirection: 'row',
-    gap: spacing.sm,
-  },
-  statChip: {
-    borderRadius: radii.pill,
-    borderWidth: 2,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-  },
-  statChipStreak: {
-    backgroundColor: colors.redSoft,
-    borderColor: colors.red,
-  },
-  statChipXp: {
-    backgroundColor: colors.goldSoft,
-    borderColor: colors.gold,
-  },
-  statChipText: {
-    color: colors.text,
-    fontSize: 14,
-    fontWeight: '800',
-  },
-  accountButton: {
-    alignItems: 'center',
-    backgroundColor: colors.blueSoft,
-    borderColor: colors.blue,
-    borderRadius: 999,
-    borderWidth: 2,
-    height: 34,
-    justifyContent: 'center',
-    minWidth: 34,
-    paddingHorizontal: 6,
-  },
-  accountButtonText: {
-    color: colors.blueEdge,
-    fontSize: 13,
-    fontWeight: '900',
-  },
-  heroCard: {
-    backgroundColor: colors.primary,
-    borderRadius: radii.xl,
-    gap: spacing.md,
-    marginBottom: spacing.lg,
-    padding: spacing.xl,
-  },
-  heroTitle: {
-    ...type.title,
-    color: colors.white,
-  },
-  heroSubtitle: {
-    color: 'rgba(255, 255, 255, 0.9)',
-    fontSize: 15,
-    fontWeight: '600',
-    lineHeight: 22,
-  },
-  reminderLine: {
-    alignSelf: 'center',
-  },
-  reminderLineText: {
-    color: colors.white,
-    fontSize: 14,
-    fontWeight: '800',
-  },
-  firstRunCard: {
-    backgroundColor: colors.goldSoft,
-    borderColor: colors.gold,
-    borderRadius: radii.xl,
-    borderWidth: 2,
-    marginBottom: spacing.lg,
-    padding: spacing.lg,
-  },
-  firstRunTitle: {
-    color: colors.goldEdge,
-    fontSize: 18,
-    fontWeight: '900',
-  },
-  firstRunText: {
-    color: colors.textSecondary,
-    fontSize: 13,
-    fontWeight: '700',
-    lineHeight: 19,
-    marginTop: spacing.xs,
-  },
-  coachCard: {
-    backgroundColor: colors.white,
-    borderColor: colors.blue,
-    borderRadius: radii.xl,
-    borderWidth: 2,
-    gap: spacing.sm,
-    marginBottom: spacing.lg,
-    padding: spacing.lg,
-    shadowColor: colors.blueEdge,
-    shadowOffset: {width: 0, height: 6},
-    shadowOpacity: 0.12,
-    shadowRadius: 12,
-  },
-  assessmentLine: {
-    color: colors.textSecondary,
-    fontSize: 12,
-    fontWeight: '800',
-    lineHeight: 17,
-  },
-  coachHeaderRow: {
-    alignItems: 'center',
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-  },
-  coachEyebrow: {
-    color: colors.blueEdge,
-    fontSize: 12,
-    fontWeight: '900',
-    letterSpacing: 0.8,
-  },
-  coachRemainingPill: {
-    backgroundColor: colors.blueSoft,
-    borderColor: colors.blue,
-    borderRadius: radii.pill,
-    borderWidth: 1,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 3,
-  },
-  coachRemainingText: {
-    color: colors.blueEdge,
-    fontSize: 12,
-    fontWeight: '900',
-  },
-  coachTitle: {
-    color: colors.text,
-    fontSize: 20,
-    fontWeight: '900',
-    letterSpacing: -0.4,
-  },
-  coachMove: {
-    color: colors.primary,
-    fontSize: 16,
-    fontWeight: '900',
-  },
-  coachReason: {
-    color: colors.textSecondary,
-    fontSize: 14,
-    fontWeight: '600',
-    lineHeight: 20,
-  },
-  coachSignalRow: {
-    backgroundColor: colors.backgroundAlt,
-    borderColor: colors.border,
-    borderRadius: radii.lg,
-    borderWidth: 1,
-    gap: 4,
-    padding: spacing.md,
-  },
-  coachSignalText: {
-    color: colors.textSecondary,
-    fontSize: 12,
-    fontWeight: '800',
-    lineHeight: 17,
-  },
-  coachSignalRisk: {
-    color: colors.redEdge,
-  },
-  premiumHint: {
-    color: colors.goldEdge,
-    fontSize: 12,
-    fontWeight: '900',
-    lineHeight: 17,
-  },
-  card: {
-    borderColor: colors.border,
-    borderRadius: radii.lg,
-    borderWidth: 2,
-    marginBottom: spacing.xl,
-    padding: spacing.lg,
-  },
-  sectionTitle: {
-    ...type.heading,
-    color: colors.text,
-    marginBottom: spacing.md,
-  },
-  exerciseCard: {
-    alignItems: 'center',
-    borderColor: colors.border,
-    borderRadius: radii.lg,
-    borderWidth: 2,
-    flexDirection: 'row',
-    marginBottom: spacing.md,
-    padding: spacing.lg,
-  },
-  exerciseCardBody: {
-    flex: 1,
-  },
-  exerciseName: {
-    color: colors.text,
-    fontSize: 16,
-    fontWeight: '800',
-    marginBottom: 2,
-  },
-  exerciseMeta: {
-    color: colors.textSecondary,
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  playBadge: {
-    alignItems: 'center',
-    backgroundColor: colors.blue,
-    borderColor: colors.blueEdge,
-    borderRadius: 999,
-    borderWidth: 2,
-    height: 40,
-    justifyContent: 'center',
-    width: 40,
-  },
-  playBadgeText: {
-    color: colors.white,
-    fontSize: 14,
-    fontWeight: '900',
-  },
-  quickPillRow: {
-    alignItems: 'center',
-    marginTop: spacing.sm,
-  },
-});
+const createStyles = (colors: ThemeColors) =>
+  StyleSheet.create({
+    content: {
+      paddingBottom: 120,
+      paddingHorizontal: spacing.lg,
+      paddingTop: spacing.lg,
+    },
+    headerRow: {
+      alignItems: 'center',
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      flexWrap: 'wrap',
+      rowGap: spacing.sm,
+      marginBottom: spacing.lg,
+    },
+    brandRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 2,
+    },
+    brand: {
+      color: colors.text,
+      fontSize: 22,
+      fontWeight: '900',
+      letterSpacing: -0.5,
+    },
+    statChips: {
+      alignItems: 'center',
+      flexDirection: 'row',
+      gap: spacing.sm,
+    },
+    statChip: {
+      alignItems: 'center',
+      justifyContent: 'center',
+      minHeight: 34,
+      borderRadius: radii.pill,
+      borderWidth: 2,
+      paddingHorizontal: 10,
+      paddingVertical: 4,
+    },
+    statChipStreak: {
+      backgroundColor: colors.redSoft,
+      borderColor: colors.red,
+    },
+    statChipXp: {
+      backgroundColor: colors.goldSoft,
+      borderColor: colors.gold,
+    },
+    statChipText: {
+      color: colors.text,
+      fontSize: 14,
+      fontWeight: '800',
+      lineHeight: 20,
+      includeFontPadding: false,
+      textAlign: 'center',
+      textAlignVertical: 'center',
+    },
+    accountButton: {
+      alignItems: 'center',
+      backgroundColor: colors.blueSoft,
+      borderColor: colors.blue,
+      borderRadius: 999,
+      borderWidth: 2,
+      minHeight: 34,
+      justifyContent: 'center',
+      minWidth: 34,
+      paddingHorizontal: 6,
+      paddingVertical: 4,
+    },
+    accountButtonText: {
+      color: colors.blueEdge,
+      fontSize: 13,
+      fontWeight: '900',
+      lineHeight: 20,
+      includeFontPadding: false,
+      textAlign: 'center',
+      textAlignVertical: 'center',
+    },
+    heroCard: {
+      backgroundColor: colors.primary,
+      borderRadius: radii.xl,
+      gap: spacing.md,
+      marginBottom: spacing.lg,
+      padding: spacing.xl,
+    },
+    heroTitle: {
+      ...type.title,
+      color: colors.onAccent,
+    },
+    heroSubtitle: {
+      color: 'rgba(255, 255, 255, 0.9)',
+      fontSize: 15,
+      fontWeight: '600',
+      lineHeight: 22,
+    },
+    reminderLine: {
+      alignSelf: 'center',
+    },
+    reminderLineText: {
+      color: colors.onAccent,
+      fontSize: 14,
+      fontWeight: '800',
+    },
+    firstRunCard: {
+      backgroundColor: colors.goldSoft,
+      borderColor: colors.gold,
+      borderRadius: radii.xl,
+      borderWidth: 2,
+      marginBottom: spacing.lg,
+      padding: spacing.lg,
+    },
+    firstRunTitle: {
+      color: colors.goldEdge,
+      fontSize: 18,
+      fontWeight: '900',
+    },
+    firstRunText: {
+      color: colors.textSecondary,
+      fontSize: 13,
+      fontWeight: '700',
+      lineHeight: 19,
+      marginTop: spacing.xs,
+    },
+    coachCard: {
+      backgroundColor: colors.surface,
+      borderColor: colors.blue,
+      borderRadius: radii.xl,
+      borderWidth: 2,
+      gap: spacing.sm,
+      marginBottom: spacing.lg,
+      padding: spacing.lg,
+      shadowColor: colors.blueEdge,
+      shadowOffset: {width: 0, height: 6},
+      shadowOpacity: 0.12,
+      shadowRadius: 12,
+    },
+    assessmentLine: {
+      color: colors.textSecondary,
+      fontSize: 12,
+      fontWeight: '800',
+      lineHeight: 17,
+    },
+    coachHeaderRow: {
+      alignItems: 'center',
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+    },
+    coachEyebrow: {
+      color: colors.blueEdge,
+      fontSize: 12,
+      fontWeight: '900',
+      letterSpacing: 0.8,
+    },
+    coachRemainingPill: {
+      backgroundColor: colors.blueSoft,
+      borderColor: colors.blue,
+      borderRadius: radii.pill,
+      borderWidth: 1,
+      paddingHorizontal: spacing.sm,
+      paddingVertical: 3,
+    },
+    coachRemainingText: {
+      color: colors.blueEdge,
+      fontSize: 12,
+      fontWeight: '900',
+    },
+    coachTitle: {
+      color: colors.text,
+      fontSize: 20,
+      fontWeight: '900',
+      letterSpacing: -0.4,
+    },
+    coachMove: {
+      color: colors.primary,
+      fontSize: 16,
+      fontWeight: '900',
+    },
+    coachReason: {
+      color: colors.textSecondary,
+      fontSize: 14,
+      fontWeight: '600',
+      lineHeight: 20,
+    },
+    coachSignalRow: {
+      backgroundColor: colors.backgroundAlt,
+      borderColor: colors.border,
+      borderRadius: radii.lg,
+      borderWidth: 1,
+      gap: 4,
+      padding: spacing.md,
+    },
+    coachSignalText: {
+      color: colors.textSecondary,
+      fontSize: 12,
+      fontWeight: '800',
+      lineHeight: 17,
+    },
+    coachSignalRisk: {
+      color: colors.redEdge,
+    },
+
+    card: {
+      borderColor: colors.border,
+      borderRadius: radii.lg,
+      borderWidth: 2,
+      marginBottom: spacing.xl,
+      padding: spacing.lg,
+    },
+    muscleMapSection: {marginBottom: spacing.xl},
+    sectionTitle: {
+      ...type.heading,
+      color: colors.text,
+      marginBottom: spacing.md,
+    },
+    exerciseCard: {
+      alignItems: 'center',
+      borderColor: colors.border,
+      borderRadius: radii.lg,
+      borderWidth: 2,
+      flexDirection: 'row',
+      marginBottom: spacing.md,
+      padding: spacing.lg,
+    },
+    exerciseCardBody: {
+      flex: 1,
+    },
+    exerciseName: {
+      color: colors.text,
+      fontSize: 16,
+      fontWeight: '800',
+      marginBottom: 2,
+    },
+    exerciseMeta: {
+      color: colors.textSecondary,
+      fontSize: 13,
+      fontWeight: '600',
+    },
+    playBadge: {
+      alignItems: 'center',
+      backgroundColor: colors.blue,
+      borderColor: colors.blueEdge,
+      borderRadius: 999,
+      borderWidth: 2,
+      height: 40,
+      justifyContent: 'center',
+      width: 40,
+    },
+    playBadgeText: {
+      color: colors.onAccent,
+      fontSize: 14,
+      fontWeight: '900',
+    },
+    quickPillRow: {
+      alignItems: 'center',
+      marginTop: spacing.sm,
+    },
+  });

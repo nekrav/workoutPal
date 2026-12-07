@@ -1,5 +1,6 @@
 import {
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -19,6 +20,12 @@ export interface CreateUserInput {
   password: string;
   displayName: string;
   role?: UserRole;
+  /**
+   * Create the account already verified. Only for trusted, non-interactive
+   * paths (the bootstrap admin, seeded demo players); real sign-ups must
+   * leave this unset and prove the address through the emailed link.
+   */
+  emailVerified?: boolean;
 }
 
 export interface PaginatedUsers {
@@ -43,6 +50,7 @@ export class UsersService {
       id: user.id,
       email: user.email,
       displayName: user.displayName,
+      emailVerified: user.emailVerifiedAt != null,
       createdAt: user.createdAt.toISOString(),
     };
   }
@@ -76,7 +84,8 @@ export class UsersService {
 
   /**
    * Creates an account. Rejects a duplicate email with 409 (which the mobile
-   * client maps to `email-taken`). The password is hashed before storage.
+   * client maps to `email-taken`). The password is hashed before storage. The
+   * account starts unverified unless the caller is a trusted seed path.
    */
   async createUser(input: CreateUserInput): Promise<User> {
     const email = normalizeEmail(input.email);
@@ -92,9 +101,70 @@ export class UsersService {
       passwordHash: await this.passwords.hash(input.password),
       role: input.role ?? 'user',
       status: 'active',
+      emailVerifiedAt: input.emailVerified ? new Date() : null,
+      emailVerificationTokenHash: null,
+      emailVerificationExpiresAt: null,
+      emailVerificationSentAt: null,
     });
 
     return this.users.save(user);
+  }
+
+  // -------------------------------------------------------------------------
+  // Email verification state (logic lives in EmailVerificationService)
+  // -------------------------------------------------------------------------
+
+  findByEmailVerificationTokenHash(tokenHash: string): Promise<User | null> {
+    return this.users.findOne({
+      where: { emailVerificationTokenHash: tokenHash },
+    });
+  }
+
+  /** Stores the hash of a freshly issued token, replacing any earlier one. */
+  async setEmailVerificationToken(
+    user: User,
+    tokenHash: string,
+    expiresAt: Date,
+  ): Promise<User> {
+    return this.updateExisting(user.id, {
+      emailVerificationTokenHash: tokenHash,
+      emailVerificationExpiresAt: expiresAt,
+    });
+  }
+
+  /** Records a successful hand-off to the mailer (not delivery). */
+  async markEmailVerificationSent(user: User, sentAt: Date): Promise<User> {
+    return this.updateExisting(user.id, { emailVerificationSentAt: sentAt });
+  }
+
+  /**
+   * Flags the address as verified and discards the outstanding token so the
+   * link cannot be replayed. Idempotent: an already-verified account keeps its
+   * original timestamp.
+   */
+  async markEmailVerified(user: User, verifiedAt: Date): Promise<User> {
+    return this.updateExisting(
+      user.id,
+      {
+        emailVerifiedAt: () => 'COALESCE("email_verified_at", :verifiedAt)',
+        emailVerificationTokenHash: null,
+        emailVerificationExpiresAt: null,
+      },
+      { verifiedAt },
+    );
+  }
+
+  async deleteOwnAccount(id: string): Promise<void> {
+    // The database cascades owned rows atomically. Role/status are checked in
+    // this same statement so a stale principal cannot delete a protected user.
+    const result = await this.users.delete({
+      id,
+      role: 'user',
+      status: 'active',
+    });
+    if (result.affected !== 1) {
+      throw new ForbiddenException('This account cannot be deleted here.');
+    }
   }
 
   // -------------------------------------------------------------------------
@@ -139,21 +209,36 @@ export class UsersService {
   }
 
   async updateRole(id: string, role: UserRole): Promise<User> {
-    const user = await this.getByIdOrFail(id);
-    user.role = role;
-    return this.users.save(user);
+    return this.updateExisting(id, { role });
   }
 
   async updateStatus(id: string, status: UserStatus): Promise<User> {
-    const user = await this.getByIdOrFail(id);
-    user.status = status;
-    return this.users.save(user);
+    return this.updateExisting(id, { status });
   }
 
   async resetPassword(id: string, newPassword: string): Promise<User> {
-    const user = await this.getByIdOrFail(id);
-    user.passwordHash = await this.passwords.hash(newPassword);
-    return this.users.save(user);
+    const passwordHash = await this.passwords.hash(newPassword);
+    return this.updateExisting(id, { passwordHash });
+  }
+
+  private async updateExisting(
+    id: string,
+    fields: Parameters<Repository<User>['update']>[1],
+    parameters: Record<string, unknown> = {},
+  ): Promise<User> {
+    // Unlike save(), an UPDATE cannot reinsert a deleted account from a
+    // stale entity held by an in-flight email or admin request.
+    const result = await this.users
+      .createQueryBuilder()
+      .update(User)
+      .set(fields)
+      .where({ id })
+      .setParameters(parameters)
+      .execute();
+    if (result.affected !== 1) {
+      throw new NotFoundException('User not found.');
+    }
+    return this.getByIdOrFail(id);
   }
 
   async remove(id: string): Promise<void> {

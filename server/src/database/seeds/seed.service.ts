@@ -38,7 +38,8 @@ export class SeedService {
   async run(): Promise<void> {
     await this.seedExerciseLibrary();
     await this.seedAdmin();
-    await this.seedDemoAthlete();
+    if (this.config.get<boolean>('seedDemo', false))
+      await this.seedDemoAthlete();
     this.logger.log('Seed complete.');
   }
 
@@ -91,26 +92,30 @@ export class SeedService {
       return;
     }
 
+    // Seeded from trusted config, not a sign-up form: no link to click.
     await this.users.createUser({
       email: admin.email,
       password: admin.password,
       displayName: admin.displayName,
       role: 'admin',
+      emailVerified: true,
     });
     this.logger.log(`Created admin account: ${admin.email}`);
   }
 
   /** Creates a demo user with a starter workout and a short session history. */
   async seedDemoAthlete(): Promise<void> {
-    const email = 'demo@workoutpal.com';
+    const email = 'demo@repbreak.com';
     if (await this.users.findByEmail(email)) {
       return;
     }
 
+    // Verified up front so the demo athlete shows on the leaderboard.
     const demo = await this.users.createUser({
       email,
       password: 'demopass123',
       displayName: 'Desk Athlete',
+      emailVerified: true,
     });
 
     await this.workouts.create(demo.id, {
@@ -151,7 +156,7 @@ export class SeedService {
     ];
 
     for (let offset = 0; offset < 4; offset += 1) {
-      const started = new Date(now - offset * day);
+      const started = new Date(now - offset * day - 6 * 60 * 1000);
       const completed = new Date(started.getTime() + 6 * 60 * 1000);
       const exercise = catalog[offset % catalog.length];
       await this.sessions.log(demo.id, {
@@ -166,6 +171,6 @@ export class SeedService {
       });
     }
 
-    this.logger.log(`Created demo athlete: ${email} (password: demopass123)`);
+    this.logger.log(`Created demo athlete: ${email}`);
   }
 }

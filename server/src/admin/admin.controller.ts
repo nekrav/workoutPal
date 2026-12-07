@@ -152,6 +152,18 @@ export class AdminController {
     this.redirectUser(res, id, { msg: `Account ${status}.` });
   }
 
+  @Post('users/:id/verify-email')
+  async verifyUserEmail(
+    @Param('id') id: string,
+    @Res() res: Response,
+  ): Promise<void> {
+    const user = await this.users.getByIdOrFail(id);
+    await this.users.markEmailVerified(user, new Date());
+    this.redirectUser(res, id, {
+      msg: 'Email marked as verified. The player now ranks on the leaderboard.',
+    });
+  }
+
   @Post('users/:id/password')
   async resetUserPassword(
     @Param('id') id: string,

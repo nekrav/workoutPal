@@ -11,7 +11,11 @@ import { createId } from '../common/utils/id';
 import { PremiumEntitlement } from '../entities/premium-entitlement.entity';
 import { claimAction } from './claim-policy';
 import { PremiumEntitlementDto, VerifyPurchaseDto } from './purchase.dto';
-import { PREMIUM_PRODUCT_ID, ReceiptVerifier } from './receipt-verifier';
+import {
+  isPremiumProductId,
+  premiumProductId,
+  ReceiptVerifier,
+} from './receipt-verifier';
 
 const digest = (value: string): string =>
   createHash('sha256').update(value).digest('hex');
@@ -45,7 +49,8 @@ export class PurchasesService {
     userId: string,
     input: VerifyPurchaseDto,
   ): Promise<PremiumEntitlementDto> {
-    if (input.productId !== PREMIUM_PRODUCT_ID) {
+    const expectedProductId = premiumProductId(input.platform);
+    if (!isPremiumProductId(input.platform, input.productId)) {
       throw new BadRequestException('Unknown premium product.');
     }
 
@@ -87,7 +92,7 @@ export class PurchasesService {
           repository.create({ id: createId('premium'), ownerId: userId }),
         {
           platform: input.platform,
-          productId: PREMIUM_PRODUCT_ID,
+          productId: expectedProductId,
           transactionId: verified.transactionId,
           purchaseTokenHash: tokenHash,
           active: true,

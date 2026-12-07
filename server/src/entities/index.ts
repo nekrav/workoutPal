@@ -1,4 +1,5 @@
 import { Exercise } from './exercise.entity';
+import { HealthNuggetCache } from './health-nugget-cache.entity';
 import { PremiumEntitlement } from './premium-entitlement.entity';
 import { ReminderPlan } from './reminder-plan.entity';
 import { SessionLog } from './session-log.entity';
@@ -20,6 +21,7 @@ export {
 
 /** Every entity, for TypeORM registration in one place. */
 export const entities = [
+  HealthNuggetCache,
   User,
   PremiumEntitlement,
   Exercise,

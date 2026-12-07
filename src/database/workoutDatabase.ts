@@ -25,7 +25,7 @@ import {enrichExerciseProgression} from '../services/exerciseProgression';
 
 SQLite.enablePromise(true);
 
-const DATABASE_NAME = 'workoutpal.db';
+const DATABASE_NAME = 'repbreak.db';
 const DATABASE_LOCATION = 'default';
 
 let database: SQLiteDatabase | null = null;
@@ -190,6 +190,8 @@ export async function initializeDatabase(): Promise<void> {
     ON recovery_checkins(created_at);
   `);
 
+  await addColumnIfMissing('recovery_checkins', 'quantity', 'INTEGER');
+
   // Migration: `score` was added after the first release, so existing installs
   // have a session_logs table without it.
   await addColumnIfMissing(
@@ -259,6 +261,9 @@ export async function initializeDatabase(): Promise<void> {
     }
   };
 
+  // NULL preserves legacy random-library/single-exercise behavior.
+  await addColumnIfMissing('reminder_plans', 'exercise_ids_json', 'TEXT');
+
   await ensureColumn(
     'daily_workout_plans',
     'recurrence',
@@ -287,7 +292,7 @@ export async function initializeDatabase(): Promise<void> {
     );
   `);
 
-  // Local mirror of accounts. Stands in for the api.workoutpal.com user store
+  // Local mirror of accounts. Stands in for the siteclinch.com/demos/repbreak user store
   // while the backend is mocked; swapping to the real API leaves this unused.
   await db.executeSql(`
     CREATE TABLE IF NOT EXISTS users (
@@ -690,6 +695,7 @@ const rowToSessionLog = (row: Record<string, unknown>): SessionLog => ({
   id: String(row.id),
   exerciseId: String(row.exercise_id),
   exerciseName: String(row.exercise_name),
+  ...(row.quantity != null ? {quantity: Number(row.quantity)} : {}),
   plannedSeconds: Number(row.planned_seconds ?? 0),
   actualSeconds: Number(row.actual_seconds ?? 0),
   xp: Number(row.xp ?? 0),
@@ -826,10 +832,30 @@ export async function recordExerciseMastery(input: {
   return mastery;
 }
 
+export async function getCompletedSessionsForDate(
+  dateKey: string,
+): Promise<SessionLog[]> {
+  const db = await getDatabase();
+  const [result] = await db.executeSql(
+    `SELECT session_logs.*, recovery_checkins.quantity FROM session_logs
+    LEFT JOIN recovery_checkins ON recovery_checkins.session_id = session_logs.id
+    WHERE session_logs.status = 'completed' AND session_logs.log_date = ?
+    ORDER BY session_logs.completed_at DESC;`,
+    [dateKey],
+  );
+  const sessions: SessionLog[] = [];
+  for (let i = 0; i < result.rows.length; i++) {
+    sessions.push(rowToSessionLog(result.rows.item(i)));
+  }
+  return sessions;
+}
+
 export async function getRecentSessions(limit = 20): Promise<SessionLog[]> {
   const db = await getDatabase();
   const [result] = await db.executeSql(
-    'SELECT * FROM session_logs ORDER BY completed_at DESC LIMIT ?;',
+    `SELECT session_logs.*, recovery_checkins.quantity FROM session_logs
+     LEFT JOIN recovery_checkins ON recovery_checkins.session_id = session_logs.id
+     ORDER BY session_logs.completed_at DESC LIMIT ?;`,
     [limit],
   );
   const sessions: SessionLog[] = [];
@@ -845,6 +871,7 @@ const rowToRecoveryCheckIn = (
   row: Record<string, unknown>,
 ): RecoveryCheckIn => ({
   id: String(row.id),
+  ...(row.quantity != null ? {quantity: Number(row.quantity)} : {}),
   sessionId: String(row.session_id),
   exerciseId: String(row.exercise_id),
   painLevel:
@@ -867,6 +894,14 @@ export async function saveRecoveryCheckIn(
   input: NewRecoveryCheckIn,
 ): Promise<RecoveryCheckIn> {
   const db = await getDatabase();
+  if (
+    input.quantity != null &&
+    (!Number.isInteger(input.quantity) ||
+      input.quantity < 0 ||
+      input.quantity > 1000000)
+  ) {
+    throw new Error('Enter a whole number of reps from 0 to 1000000.');
+  }
   const checkIn: RecoveryCheckIn = {
     ...input,
     id: createId('recovery'),
@@ -880,8 +915,9 @@ export async function saveRecoveryCheckIn(
       pain_level,
       energy_level,
       notes,
-      created_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?);`,
+      created_at,
+      quantity
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?);`,
     [
       checkIn.id,
       checkIn.sessionId,
@@ -890,6 +926,7 @@ export async function saveRecoveryCheckIn(
       checkIn.energyLevel,
       checkIn.notes ?? null,
       checkIn.createdAt,
+      checkIn.quantity ?? null,
     ],
   );
   return checkIn;
@@ -962,8 +999,23 @@ const rowToReminderPlan = (row: Record<string, unknown>): ReminderPlan => ({
   startTime: String(row.start_time),
   endTime: String(row.end_time),
   days: decodeJsonArray<Weekday>(row.days_json as string),
-  mode: row.mode === 'exercise' ? 'exercise' : 'random',
+  mode:
+    row.mode === 'ordered'
+      ? 'ordered'
+      : row.mode === 'exercise'
+      ? 'exercise'
+      : 'random',
   exerciseId: row.exercise_id ? String(row.exercise_id) : undefined,
+  exerciseIds:
+    row.exercise_ids_json == null
+      ? undefined
+      : [
+          ...new Set(
+            decodeJsonArray<unknown>(row.exercise_ids_json as string).filter(
+              (id): id is string => typeof id === 'string' && id.length > 0,
+            ),
+          ),
+        ],
   enabled: Number(row.enabled ?? 1) === 1,
   createdAt: String(row.created_at),
   updatedAt: String(row.updated_at),
@@ -974,10 +1026,17 @@ export async function saveReminderPlan(
 ): Promise<ReminderPlan> {
   const db = await getDatabase();
   const timestamp = nowIso();
+  const [existing] = await db.executeSql(
+    'SELECT created_at FROM reminder_plans WHERE id = ? LIMIT 1;',
+    [plan.id ?? ''],
+  );
   const saved: ReminderPlan = {
     ...plan,
     id: plan.id ?? createId('reminder'),
-    createdAt: timestamp,
+    createdAt:
+      existing.rows.length > 0
+        ? String(existing.rows.item(0).created_at)
+        : timestamp,
     updatedAt: timestamp,
   };
 
@@ -991,10 +1050,11 @@ export async function saveReminderPlan(
       days_json,
       mode,
       exercise_id,
+      exercise_ids_json,
       enabled,
       created_at,
       updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);`,
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);`,
     [
       saved.id,
       saved.label,
@@ -1004,6 +1064,7 @@ export async function saveReminderPlan(
       encodeJson(saved.days),
       saved.mode,
       saved.exerciseId ?? null,
+      saved.exerciseIds === undefined ? null : encodeJson(saved.exerciseIds),
       saved.enabled ? 1 : 0,
       saved.createdAt,
       saved.updatedAt,
@@ -1214,6 +1275,35 @@ export async function getMuscleActivityCounts(
   return summarizeMuscleActivity(sessions);
 }
 
+export async function getWeeklyFocusSettings(): Promise<
+  Array<{weekStart: string; muscleGroups: import('../models').MuscleGroup[]}>
+> {
+  const {parseWeeklyFocus} =
+    require('../services/musclePlanning') as typeof import('../services/musclePlanning');
+  const db = await getDatabase();
+  const [result] = await db.executeSql(
+    'SELECT key, value FROM app_settings WHERE key LIKE ? ORDER BY key;',
+    ['weeklyMuscleFocus.v1.%'],
+  );
+  const weeks: Array<{
+    weekStart: string;
+    muscleGroups: import('../models').MuscleGroup[];
+  }> = [];
+  for (let i = 0; i < result.rows.length; i++) {
+    const row = result.rows.item(i);
+    const match = /^weeklyMuscleFocus\.v1\.(\d{4}-\d{2}-\d{2})$/.exec(
+      String(row.key),
+    );
+    if (match) {
+      weeks.push({
+        weekStart: match[1],
+        muscleGroups: parseWeeklyFocus(String(row.value)),
+      });
+    }
+  }
+  return weeks;
+}
+
 export async function getSetting(key: string): Promise<string | null> {
   const db = await getDatabase();
   const [result] = await db.executeSql(
@@ -1238,7 +1328,7 @@ export async function deleteSetting(key: string): Promise<void> {
 }
 
 /**
- * Local account row. Fields mirror what the api.workoutpal.com user store would
+ * Local account row. Fields mirror what the siteclinch.com/demos/repbreak user store would
  * hold; the mock auth backend reads and writes these.
  */
 export type UserRecord = {

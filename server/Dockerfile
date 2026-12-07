@@ -1,5 +1,5 @@
 # ---------------------------------------------------------------------------
-# Multi-stage build for the WorkoutPal API.
+# Multi-stage build for the RepBreak API.
 # ---------------------------------------------------------------------------
 FROM node:20-alpine AS builder
 WORKDIR /app
@@ -10,7 +10,7 @@ RUN npm ci
 
 # Build the application.
 COPY . .
-RUN npm run build
+RUN npm run build && test -f dist/main.js && test -f dist/database/seeds/run-seed.js
 
 # Prune to production dependencies only.
 RUN npm prune --omit=dev

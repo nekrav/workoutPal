@@ -19,7 +19,14 @@ import {
   levelLabel,
   limitationLabel,
 } from '../services/onboarding';
-import {colors, radii, spacing, type} from '../theme';
+import {
+  useTheme,
+  useThemedStyles,
+  type ThemeColors,
+  radii,
+  spacing,
+  type,
+} from '../theme';
 
 const goals: FitnessGoal[] = [
   'desk_mobility',
@@ -68,6 +75,8 @@ export function OnboardingAssessmentScreen({
   initialDraft = defaultOnboardingDraft,
   onComplete,
 }: OnboardingAssessmentScreenProps): JSX.Element {
+  const {colors, mode} = useTheme();
+  const styles = useThemedStyles(createStyles);
   const [draft, setDraft] = useState<OnboardingDraft>(initialDraft);
   const [step, setStep] = useState(0);
   const [error, setError] = useState<string | null>(null);
@@ -119,8 +128,8 @@ export function OnboardingAssessmentScreen({
       <Text style={styles.eyebrow}>SETUP · {progress}</Text>
       <Text style={styles.title}>Build your plan</Text>
       <Text style={styles.subtitle}>
-        Quick assessment. WorkoutPal uses this to pick safer levels, better
-        plans, and goals that fit your day.
+        Quick assessment. RepBreak uses this to pick safer levels, better plans,
+        and goals that fit your day.
       </Text>
 
       {step === 0 ? (
@@ -224,6 +233,7 @@ export function OnboardingAssessmentScreen({
           </View>
           <Text style={styles.label}>Best reminder time</Text>
           <TextInput
+            keyboardAppearance={mode}
             accessibilityLabel="Best reminder time"
             onChangeText={reminderTime => patchDraft({reminderTime})}
             placeholder="09:00"
@@ -254,87 +264,88 @@ export function OnboardingAssessmentScreen({
   );
 }
 
-const styles = StyleSheet.create({
-  content: {
-    paddingBottom: 140,
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.xl,
-  },
-  eyebrow: {
-    color: colors.blueEdge,
-    fontSize: 12,
-    fontWeight: '900',
-    letterSpacing: 1,
-    marginBottom: spacing.xs,
-  },
-  title: {
-    ...type.hero,
-    color: colors.text,
-  },
-  subtitle: {
-    color: colors.textSecondary,
-    fontSize: 15,
-    fontWeight: '600',
-    lineHeight: 22,
-    marginBottom: spacing.xl,
-    marginTop: spacing.sm,
-  },
-  card: {
-    backgroundColor: colors.white,
-    borderColor: colors.border,
-    borderRadius: radii.xl,
-    borderWidth: 2,
-    padding: spacing.lg,
-  },
-  cardTitle: {
-    ...type.title,
-    color: colors.text,
-    marginBottom: spacing.lg,
-  },
-  label: {
-    color: colors.textSecondary,
-    fontSize: 13,
-    fontWeight: '900',
-    letterSpacing: 0.6,
-    marginBottom: spacing.sm,
-    marginTop: spacing.lg,
-    textTransform: 'uppercase',
-  },
-  pillGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: spacing.sm,
-  },
-  helperText: {
-    color: colors.textSecondary,
-    fontSize: 14,
-    fontWeight: '600',
-    lineHeight: 20,
-    marginTop: spacing.lg,
-  },
-  input: {
-    backgroundColor: colors.backgroundAlt,
-    borderColor: colors.border,
-    borderRadius: radii.md,
-    borderWidth: 2,
-    color: colors.text,
-    fontSize: 18,
-    fontWeight: '800',
-    paddingHorizontal: spacing.md,
-    paddingVertical: 10,
-  },
-  error: {
-    color: colors.redEdge,
-    fontSize: 14,
-    fontWeight: '800',
-    marginTop: spacing.md,
-  },
-  footerRow: {
-    flexDirection: 'row',
-    gap: spacing.md,
-    marginTop: spacing.xl,
-  },
-  footerButton: {
-    flex: 1,
-  },
-});
+const createStyles = (colors: ThemeColors) =>
+  StyleSheet.create({
+    content: {
+      paddingBottom: 140,
+      paddingHorizontal: spacing.lg,
+      paddingTop: spacing.xl,
+    },
+    eyebrow: {
+      color: colors.blueEdge,
+      fontSize: 12,
+      fontWeight: '900',
+      letterSpacing: 1,
+      marginBottom: spacing.xs,
+    },
+    title: {
+      ...type.hero,
+      color: colors.text,
+    },
+    subtitle: {
+      color: colors.textSecondary,
+      fontSize: 15,
+      fontWeight: '600',
+      lineHeight: 22,
+      marginBottom: spacing.xl,
+      marginTop: spacing.sm,
+    },
+    card: {
+      backgroundColor: colors.surface,
+      borderColor: colors.border,
+      borderRadius: radii.xl,
+      borderWidth: 2,
+      padding: spacing.lg,
+    },
+    cardTitle: {
+      ...type.title,
+      color: colors.text,
+      marginBottom: spacing.lg,
+    },
+    label: {
+      color: colors.textSecondary,
+      fontSize: 13,
+      fontWeight: '900',
+      letterSpacing: 0.6,
+      marginBottom: spacing.sm,
+      marginTop: spacing.lg,
+      textTransform: 'uppercase',
+    },
+    pillGrid: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      gap: spacing.sm,
+    },
+    helperText: {
+      color: colors.textSecondary,
+      fontSize: 14,
+      fontWeight: '600',
+      lineHeight: 20,
+      marginTop: spacing.lg,
+    },
+    input: {
+      backgroundColor: colors.backgroundAlt,
+      borderColor: colors.border,
+      borderRadius: radii.md,
+      borderWidth: 2,
+      color: colors.text,
+      fontSize: 18,
+      fontWeight: '800',
+      paddingHorizontal: spacing.md,
+      paddingVertical: 10,
+    },
+    error: {
+      color: colors.redEdge,
+      fontSize: 14,
+      fontWeight: '800',
+      marginTop: spacing.md,
+    },
+    footerRow: {
+      flexDirection: 'row',
+      gap: spacing.md,
+      marginTop: spacing.xl,
+    },
+    footerButton: {
+      flex: 1,
+    },
+  });

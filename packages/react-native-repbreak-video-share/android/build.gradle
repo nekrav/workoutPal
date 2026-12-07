@@ -1,0 +1,26 @@
+buildscript {
+  repositories { google(); mavenCentral() }
+}
+
+apply plugin: 'com.android.library'
+
+android {
+  namespace 'com.repbreak.videoshare'
+  compileSdkVersion rootProject.ext.compileSdkVersion
+  defaultConfig { minSdkVersion rootProject.ext.minSdkVersion; targetSdkVersion rootProject.ext.targetSdkVersion }
+  compileOptions {
+    sourceCompatibility JavaVersion.VERSION_1_8
+    targetCompatibility JavaVersion.VERSION_1_8
+  }
+}
+
+repositories { google(); mavenCentral() }
+
+dependencies {
+  implementation 'com.facebook.react:react-native:+'
+  implementation 'androidx.media3:media3-common:1.1.1'
+  implementation 'androidx.media3:media3-effect:1.1.1'
+  implementation 'androidx.media3:media3-transformer:1.1.1'
+  implementation 'com.google.guava:guava:31.1-android'
+  testImplementation 'junit:junit:4.13.2'
+}

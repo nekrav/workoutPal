@@ -8,6 +8,7 @@ import { UsersService } from '../users/users.service';
 import { AuthSessionDto } from './dto/auth-response.dto';
 import { SignInDto } from './dto/sign-in.dto';
 import { SignUpDto } from './dto/sign-up.dto';
+import { EmailVerificationService } from './email-verification.service';
 import { PasswordService } from './password.service';
 import { JwtPayload } from './jwt.strategy';
 
@@ -18,15 +19,28 @@ export class AuthService {
     private readonly passwords: PasswordService,
     private readonly jwt: JwtService,
     private readonly config: ConfigService,
+    private readonly verification: EmailVerificationService,
   ) {}
 
-  /** Creates an account and returns a fresh session. 409 on a taken email. */
+  /**
+   * Creates an account and returns a fresh session. 409 on a taken email.
+   * When verification is enabled, only leaderboard eligibility waits for the
+   * email confirmation. Deployments can explicitly waive that requirement.
+   */
   async signUp(input: SignUpDto): Promise<AuthSessionDto> {
+    const requiresVerification = this.config.get<boolean>(
+      'EMAIL_VERIFICATION_REQUIRED',
+      true,
+    );
     const user = await this.users.createUser({
       email: input.email,
       password: input.password,
       displayName: input.displayName,
+      emailVerified: !requiresVerification,
     });
+    if (requiresVerification) {
+      await this.verification.sendInitialVerificationEmail(user);
+    }
     return this.buildSession(user);
   }
 

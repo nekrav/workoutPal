@@ -1,7 +1,7 @@
 import React from 'react';
 import {Pressable, StyleSheet, Text} from 'react-native';
 
-import {colors, radii} from '../theme';
+import {useThemedStyles, type ThemeColors, radii} from '../theme';
 
 type PillProps = {
   label: string;
@@ -17,6 +17,7 @@ export function Pill({
   onPress,
   accessibilityLabel,
 }: PillProps): JSX.Element {
+  const styles = useThemedStyles(createStyles);
   const content = (
     <Text style={[styles.text, selected && styles.textSelected]}>{label}</Text>
   );
@@ -44,25 +45,26 @@ export function Pill({
   );
 }
 
-const styles = StyleSheet.create({
-  pill: {
-    backgroundColor: colors.backgroundAlt,
-    borderColor: colors.border,
-    borderRadius: radii.pill,
-    borderWidth: 2,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-  },
-  pillSelected: {
-    backgroundColor: colors.blueSoft,
-    borderColor: colors.blue,
-  },
-  text: {
-    color: colors.textSecondary,
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  textSelected: {
-    color: colors.blueEdge,
-  },
-});
+const createStyles = (colors: ThemeColors) =>
+  StyleSheet.create({
+    pill: {
+      backgroundColor: colors.backgroundAlt,
+      borderColor: colors.border,
+      borderRadius: radii.pill,
+      borderWidth: 2,
+      paddingHorizontal: 12,
+      paddingVertical: 6,
+    },
+    pillSelected: {
+      backgroundColor: colors.blueSoft,
+      borderColor: colors.blue,
+    },
+    text: {
+      color: colors.textSecondary,
+      fontSize: 13,
+      fontWeight: '700',
+    },
+    textSelected: {
+      color: colors.blueEdge,
+    },
+  });

@@ -2,6 +2,9 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
+  ArrayUnique,
+  IsOptional,
+  MaxLength,
   IsArray,
   IsBoolean,
   IsIn,
@@ -47,8 +50,8 @@ export class CreateReminderPlanDto {
   @Max(6, { each: true })
   days!: Weekday[];
 
-  @ApiProperty({ enum: ['random', 'exercise'] })
-  @IsIn(['random', 'exercise'])
+  @ApiProperty({ enum: ['random', 'ordered', 'exercise'] })
+  @IsIn(['random', 'ordered', 'exercise'])
   mode!: ReminderMode;
 
   @ApiPropertyOptional({ description: 'Required when mode is "exercise".' })
@@ -56,6 +59,16 @@ export class CreateReminderPlanDto {
   @IsString()
   @MinLength(1, { message: 'exerciseId is required when mode is "exercise".' })
   exerciseId?: string;
+
+  @ApiPropertyOptional({ type: [String] })
+  @IsOptional()
+  @IsArray()
+  @ArrayUnique()
+  @ArrayMaxSize(500)
+  @IsString({ each: true })
+  @MinLength(1, { each: true })
+  @MaxLength(128, { each: true })
+  exerciseIds?: string[];
 
   @ApiProperty()
   @IsBoolean()

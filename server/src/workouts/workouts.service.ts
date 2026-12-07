@@ -1,6 +1,5 @@
 import {
   BadRequestException,
-  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -10,7 +9,6 @@ import { Brackets, DataSource, Repository } from 'typeorm';
 import { createId } from '../common/utils/id';
 import {
   Exercise,
-  PremiumEntitlement,
   Workout,
   WorkoutExercise,
   WorkoutScheduleItem,
@@ -50,23 +48,6 @@ export class WorkoutsService {
     const workoutId = createId('workout');
 
     await this.dataSource.transaction(async (manager) => {
-      // Serialize creates per account so parallel requests cannot both slip past
-      // the two-workout free limit.
-      await manager.query('SELECT pg_advisory_xact_lock(hashtext($1))', [
-        `workout-limit:${userId}`,
-      ]);
-      const [workoutCount, premiumCount] = await Promise.all([
-        manager.count(Workout, { where: { ownerId: userId } }),
-        manager.count(PremiumEntitlement, {
-          where: { ownerId: userId, active: true },
-        }),
-      ]);
-      if (workoutCount >= 2 && premiumCount === 0) {
-        throw new ForbiddenException(
-          'WorkoutPal Premium is required for more than two custom workouts.',
-        );
-      }
-
       await manager.save(
         manager.create(Workout, {
           id: workoutId,

@@ -1,8 +1,8 @@
 {
-  "name": "workoutpal-api",
+  "name": "repbreak-api",
   "version": "1.0.0",
-  "description": "WorkoutPal accounts API and admin panel — NestJS + PostgreSQL backend for the WorkoutPal mobile app.",
-  "author": "WorkoutPal",
+  "description": "RepBreak accounts API and admin panel — NestJS + PostgreSQL backend for the RepBreak mobile app.",
+  "author": "RepBreak",
   "private": true,
   "license": "UNLICENSED",
   "scripts": {
@@ -41,12 +41,15 @@
     "google-auth-library": "^9.15.1",
     "hbs": "^4.2.0",
     "helmet": "^7.2.0",
+    "htmlparser2": "^10.1.0",
     "joi": "^17.13.3",
+    "nodemailer": "^10.2.1",
     "passport": "^0.7.0",
     "passport-jwt": "^4.0.1",
     "pg": "^8.13.1",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.1",
+    "sax": "^1.6.1",
     "typeorm": "^0.3.20"
   },
   "devDependencies": {
@@ -59,6 +62,7 @@
     "@types/jest": "^29.5.14",
     "@types/node": "^20.17.10",
     "@types/passport-jwt": "^4.0.1",
+    "@types/sax": "^1.2.7",
     "@types/supertest": "^6.0.2",
     "@typescript-eslint/eslint-plugin": "^7.18.0",
     "@typescript-eslint/parser": "^7.18.0",
@@ -74,6 +78,19 @@
     "ts-node": "^10.9.2",
     "tsconfig-paths": "^4.2.0",
     "typescript": "^5.7.2"
+  },
+  "overrides": {
+    "hbs": {
+      "handlebars": "4.7.10"
+    },
+    "lodash": "^4.18.1",
+    "js-yaml": "^4.3.2",
+    "proxy-addr": "^2.0.8",
+    "qs": "^6.16.0",
+    "@nestjs/platform-express": {
+      "multer": "^2.4.0",
+      "body-parser": "^1.20.8"
+    }
   },
   "jest": {
     "moduleFileExtensions": [

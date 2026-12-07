@@ -1,12 +1,13 @@
 /**
- * WorkoutPal — movement breaks for desk workers, made as easy as a Duolingo
+ * RepBreak — movement breaks for desk workers, made as easy as a Duolingo
  * lesson: a reminder taps you on the shoulder, one tap starts a guided timed
  * exercise, and finishing logs the session, feeds your streak, and earns XP.
  * @format
  */
 
-import React, {useCallback, useEffect, useMemo, useState} from 'react';
+import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {
+  AppState,
   Pressable,
   SafeAreaView,
   StatusBar,
@@ -27,6 +28,7 @@ import {
   getRecentRecoveryCheckIns,
   getRecentSessions,
   getReminderPlans,
+  getWeeklyFocusSettings,
   getSetting,
   getTotalXp,
   incrementSessionXp,
@@ -56,6 +58,18 @@ import type {
   ReminderPlan,
   SessionLog,
 } from './src/models';
+import {MusclePlanModal} from './src/components/MusclePlanModal';
+import {
+  appendMuscleExercise,
+  parseWeeklyFocus,
+  weekFocusKey,
+} from './src/services/musclePlanning';
+import {formatMuscleGroup} from './src/utils/format';
+import type {MuscleGroup} from './src/models';
+import {WalkthroughModal} from './src/components/WalkthroughModal';
+import {NavigationIcon} from './src/components/NavigationIcon';
+import {BrandMark} from './src/components/BrandMark';
+import type {NavigationIconName} from './src/components/NavigationIcon';
 import {AccountScreen} from './src/screens/AccountScreen';
 import {CelebrationScreen} from './src/screens/CelebrationScreen';
 import {DailyPlansScreen} from './src/screens/DailyPlansScreen';
@@ -68,12 +82,8 @@ import type {SessionResult} from './src/screens/SessionScreen';
 import {SessionScreen} from './src/screens/SessionScreen';
 import {StatsScreen} from './src/screens/StatsScreen';
 import {AuthProvider, useAuth} from './src/auth/AuthContext';
-import {
-  dailyPlanCreationAccess,
-  premiumFeatureAccess,
-  PremiumProvider,
-  usePremium,
-} from './src/services/premium';
+import {isOfflineAdminAccountId} from './src/services/api/authApi';
+import {PremiumProvider, usePremium} from './src/services/premium';
 import {
   buildAdaptiveWeeklyPlan,
   buildTodaysCoach,
@@ -92,9 +102,12 @@ import {
   syncWorkoutData,
 } from './src/services/api/syncApi';
 import {millisUntilNextReminder} from './src/services/scheduler';
+import {summarizePlannedMuscles} from './src/services/dailyPlans';
 import {
   ensureNotificationPermission,
   getInitialWorkoutRequest,
+  getLatestDisplayedWorkoutRequest,
+  type WorkoutNotificationRequest,
   isNotificationSupportAvailable,
   rescheduleReminders,
   scheduleDailyWorkoutPlans,
@@ -109,12 +122,24 @@ import {
   xpForSession,
 } from './src/services/stats';
 import {
+  stopAds,
   initializeAdsAndConsent,
   isRewardedReady,
   maybeShowInterstitial,
+  refreshAdsOnForeground,
   showRewardedAd,
 } from './src/services/ads';
-import {colors, spacing} from './src/theme';
+import {
+  WALKTHROUGH_COMPLETED_KEY,
+  walkthroughSteps,
+} from './src/services/walkthrough';
+import {
+  ThemeProvider,
+  useTheme,
+  useThemedStyles,
+  type ThemeColors,
+  spacing,
+} from './src/theme';
 
 type Tab =
   | 'Home'
@@ -142,16 +167,19 @@ type Route =
   | {name: 'celebration'; celebration: Celebration}
   | {name: 'account'};
 
-const tabs: Array<{name: Tab; label: string; icon: string}> = [
-  {name: 'Home', label: 'Home', icon: '🏠'},
-  {name: 'Plans', label: 'Plan', icon: '📅'},
-  {name: 'Library', label: 'Library', icon: '💪'},
-  {name: 'Reminders', label: 'Alerts', icon: '⏰'},
-  {name: 'Stats', label: 'Stats', icon: '📊'},
-  {name: 'Leaderboards', label: 'Ranks', icon: '🏆'},
+const tabs: Array<{name: Tab; label: string; icon: NavigationIconName}> = [
+  {name: 'Home', label: 'Home', icon: 'home'},
+  {name: 'Plans', label: 'Plan', icon: 'plans'},
+  {name: 'Library', label: 'Library', icon: 'library'},
+  {name: 'Reminders', label: 'Alerts', icon: 'reminders'},
+  {name: 'Stats', label: 'Stats', icon: 'stats'},
+  {name: 'Leaderboards', label: 'Ranks', icon: 'ranks'},
 ];
 
 const DAILY_GOAL_KEY = 'dailyGoal';
+const LAUNCH_BACKGROUND = '#FFFBF8';
+const LAUNCH_PLUM = '#33263B';
+const LAUNCH_MUTED = '#6C5D6E';
 const DEFAULT_DAILY_GOAL = 3;
 const MIN_LOGGABLE_QUIT_SECONDS = 15;
 
@@ -197,11 +225,23 @@ const EMPTY_MUSCLE_COUNTS: MuscleActivityCounts = {
 };
 
 function AppContent(): JSX.Element {
+  const {colors, mode} = useTheme();
+  const styles = useThemedStyles(createStyles);
   const {status: authStatus, account} = useAuth();
   const premium = usePremium();
   const adsRemoved = premium.isPremium;
   const [route, setRoute] = useState<Route>({name: 'tabs'});
+  const [reminderRequest, setReminderRequest] =
+    useState<WorkoutNotificationRequest | null>(null);
+  const reminderRevision = useRef(0);
   const [activeTab, setActiveTab] = useState<Tab>('Home');
+  const [muscleSelection, setMuscleSelection] = useState<{
+    group: MuscleGroup | null;
+  } | null>(null);
+  const [weeklyFocus, setWeeklyFocus] = useState<MuscleGroup[]>([]);
+  const [weeklyFocusError, setWeeklyFocusError] = useState(false);
+  const [focusDate, setFocusDate] = useState<string | undefined>();
+  const [focusRevision, setFocusRevision] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
   const [databaseError, setDatabaseError] = useState<string | null>(null);
 
@@ -210,6 +250,11 @@ function AppContent(): JSX.Element {
   const [dailyPlans, setDailyPlans] = useState<DailyWorkoutPlan[]>([]);
   const [muscleCounts, setMuscleCounts] =
     useState<MuscleActivityCounts>(EMPTY_MUSCLE_COUNTS);
+  const [todayMuscleActivity, setTodayMuscleActivity] = useState<{
+    dateKey: string;
+    counts: MuscleActivityCounts | null;
+    error: boolean;
+  } | null>(null);
   const [recentSessions, setRecentSessions] = useState<SessionLog[]>([]);
   const [exerciseMastery, setExerciseMastery] = useState<ExerciseMastery[]>([]);
   const [recoveryCheckIns, setRecoveryCheckIns] = useState<RecoveryCheckIn[]>(
@@ -222,8 +267,60 @@ function AppContent(): JSX.Element {
     useState<OnboardingAssessment | null>(null);
   const [clockTick, setClockTick] = useState(() => Date.now());
   const [firstRunPlanReady, setFirstRunPlanReady] = useState(false);
+  const [walkthroughStepIndex, setWalkthroughStepIndex] = useState<
+    number | null
+  >(null);
 
+  const remindedExercise =
+    exercises.find(item => item.id === reminderRequest?.exerciseId) ?? null;
   const todayKey = toLocalDateKey(new Date(clockTick));
+  const weeklyFocusKey = weekFocusKey(todayKey);
+  useEffect(() => {
+    if (isLoading) {
+      return;
+    }
+    let current = true;
+    setWeeklyFocus([]);
+    setWeeklyFocusError(false);
+    getSetting(weeklyFocusKey)
+      .then(raw => {
+        if (current) {
+          setWeeklyFocus(parseWeeklyFocus(raw));
+        }
+      })
+      .catch(() => {
+        if (current) {
+          setWeeklyFocusError(true);
+        }
+      });
+    return () => {
+      current = false;
+    };
+  }, [isLoading, weeklyFocusKey]);
+  const weeklyFocusLabel = weeklyFocusError
+    ? 'Weekly focus could not be loaded. Try again.'
+    : weeklyFocus.map(formatMuscleGroup).join(', ');
+  async function toggleWeeklyFocus(group: MuscleGroup) {
+    const existing = parseWeeklyFocus(await getSetting(weeklyFocusKey));
+    const next = existing.includes(group)
+      ? existing.filter(item => item !== group)
+      : [...existing, group];
+    await setSetting(weeklyFocusKey, JSON.stringify(next));
+    setWeeklyFocus(next);
+    setWeeklyFocusError(false);
+    await requestWorkoutSync();
+  }
+  async function addMuscleExercise(exercise: Exercise, day: string) {
+    const latest = await getDailyWorkoutPlans();
+    await handleSaveDailyPlan(appendMuscleExercise(latest, exercise, day));
+    setFocusDate(day);
+    setFocusRevision(value => value + 1);
+    setActiveTab('Plans');
+  }
+  const plannedMuscleCounts = useMemo(
+    () => summarizePlannedMuscles(dailyPlans, exercises, todayKey),
+    [dailyPlans, exercises, todayKey],
+  );
   const todayCompleted =
     dayActivity.find(day => day.logDate === todayKey)?.completedCount ?? 0;
   const streak = computeStreak(dayActivity, todayKey);
@@ -249,30 +346,7 @@ function AppContent(): JSX.Element {
     () => toCoachRecoveryCheckIn(latestRecoveryCheckIn),
     [latestRecoveryCheckIn],
   );
-  const advancedCoachAccess = useMemo(
-    () =>
-      premiumFeatureAccess({
-        isPremium: premium.isPremium,
-        feature: 'advanced-coach',
-      }),
-    [premium.isPremium],
-  );
-  const adaptiveProgressionAccess = useMemo(
-    () =>
-      premiumFeatureAccess({
-        isPremium: premium.isPremium,
-        feature: 'adaptive-progression',
-      }),
-    [premium.isPremium],
-  );
-  const deepStatsAccess = useMemo(
-    () =>
-      premiumFeatureAccess({
-        isPremium: premium.isPremium,
-        feature: 'deep-stats',
-      }),
-    [premium.isPremium],
-  );
+
   const todaysCoach = useMemo(
     () =>
       buildTodaysCoach({
@@ -363,6 +437,19 @@ function AppContent(): JSX.Element {
       goal?: number;
       assessment?: OnboardingAssessment | null;
     }) => {
+      const [
+        allSessions,
+        allRecovery,
+        weeklyMuscleFocus,
+        reminders,
+        catalogue,
+      ] = await Promise.all([
+        getRecentSessions(-1),
+        getRecentRecoveryCheckIns(-1),
+        getWeeklyFocusSettings(),
+        getReminderPlans(),
+        getExercises(),
+      ]);
       const payload = buildWorkoutSyncPayload({
         account,
         dailyGoal: overrides?.goal ?? dailyGoal,
@@ -371,9 +458,13 @@ function AppContent(): JSX.Element {
             ? overrides.assessment
             : onboardingAssessment,
         dayActivity: overrides?.activity ?? dayActivity,
-        recentSessions: overrides?.sessions ?? recentSessions,
+        recentSessions: allSessions,
         exerciseMastery: overrides?.mastery ?? exerciseMastery,
-        recoveryCheckIns: overrides?.recovery ?? recoveryCheckIns,
+        recoveryCheckIns: allRecovery,
+        weeklyMuscleFocus,
+        reminders,
+        exercises: catalogue,
+        themeMode: mode,
         dailyPlans: overrides?.plans ?? dailyPlans,
       });
 
@@ -384,10 +475,9 @@ function AppContent(): JSX.Element {
       dailyGoal,
       onboardingAssessment,
       dayActivity,
-      recentSessions,
       exerciseMastery,
-      recoveryCheckIns,
       dailyPlans,
+      mode,
     ],
   );
 
@@ -431,12 +521,14 @@ function AppContent(): JSX.Element {
           dailyPlanList,
           goalSetting,
           onboardingSetting,
+          walkthroughSetting,
         ] = await Promise.all([
           getExercises(),
           getReminderPlans(),
           getDailyWorkoutPlans(),
           getSetting(DAILY_GOAL_KEY),
           getSetting(ONBOARDING_ASSESSMENT_KEY),
+          getSetting(WALKTHROUGH_COMPLETED_KEY),
         ]);
 
         if (!isMounted) {
@@ -449,7 +541,12 @@ function AppContent(): JSX.Element {
         setDailyGoal(
           goalSetting ? Number.parseInt(goalSetting, 10) : DEFAULT_DAILY_GOAL,
         );
-        setOnboardingAssessment(parseOnboardingAssessment(onboardingSetting));
+        const parsedOnboarding = parseOnboardingAssessment(onboardingSetting);
+        setOnboardingAssessment(parsedOnboarding);
+        if (parsedOnboarding && walkthroughSetting !== '1') {
+          setActiveTab(walkthroughSteps[0].target);
+          setWalkthroughStepIndex(0);
+        }
 
         await refreshActivity();
         setDatabaseError(null);
@@ -459,15 +556,19 @@ function AppContent(): JSX.Element {
         await rescheduleReminders(planList, exerciseList);
         await scheduleDailyWorkoutPlans(dailyPlanList, exerciseList);
 
-        // A reminder tap may have cold-started the app — jump into the session.
+        // A reminder opens Home; the user explicitly starts its exercise.
         const initialRequest = await getInitialWorkoutRequest();
 
         if (isMounted && initialRequest) {
-          startExerciseById(
-            initialRequest.exerciseId,
-            exerciseList,
-            initialRequest.durationSeconds,
-          );
+          if (
+            exerciseList.some(item => item.id === initialRequest.exerciseId)
+          ) {
+            setReminderRequest(
+              current =>
+                current ?? {...initialRequest, scheduledAt: Date.now()},
+            );
+            setActiveTab('Home');
+          }
         }
       } catch (error) {
         if (isMounted) {
@@ -489,38 +590,130 @@ function AppContent(): JSX.Element {
   }, [refreshActivity, startExerciseById]);
 
   useEffect(() => {
-    if (premium.status === 'free') {
-      initializeAdsAndConsent();
+    if (premium.status !== 'free' || isLoading || !onboardingAssessment) {
+      return;
     }
-  }, [premium.status]);
+    if (AppState.currentState === 'active') {
+      initializeAdsAndConsent({adsRemoved: false});
+    }
+    const subscription = AppState.addEventListener('change', state => {
+      if (state === 'active') {
+        refreshAdsOnForeground({adsRemoved: false});
+      }
+    });
+    return () => {
+      subscription.remove();
+      stopAds();
+    };
+  }, [premium.status, isLoading, onboardingAssessment]);
 
   useEffect(() => {
     if (authStatus !== 'signedIn' || isLoading) {
       return;
     }
 
-    flushPendingWorkoutSync()
+    flushPendingWorkoutSync(account?.id)
       .then(result => {
-        if (!result || result.status === 'queued') {
-          return requestWorkoutSync();
+        // Do not overwrite a rejected/conflicting queued snapshot with fresh timestamps.
+        if (result?.status === 'queued') {
+          return undefined;
         }
-        return undefined;
+        return requestWorkoutSync();
       })
       .catch(() => undefined);
-  }, [authStatus, isLoading, requestWorkoutSync]);
+  }, [
+    authStatus,
+    isLoading,
+    requestWorkoutSync,
+    account?.id,
+    plans,
+    exercises,
+  ]);
 
   useEffect(() => {
-    const unsubscribe = subscribeToWorkoutNotificationOpens(request => {
-      startExerciseById(request.exerciseId, exercises, request.durationSeconds);
-    });
+    const unsubscribe = subscribeToWorkoutNotificationOpens(
+      request => {
+        reminderRevision.current += 1;
+        setReminderRequest({...request, scheduledAt: Date.now()});
+        setActiveTab('Home');
+        setRoute(current =>
+          current.name === 'session' ? current : {name: 'tabs'},
+        );
+      },
+      request => {
+        reminderRevision.current += 1;
+        setReminderRequest({
+          ...request,
+          scheduledAt: request.scheduledAt ?? Date.now(),
+        });
+      },
+    );
 
     return unsubscribe;
-  }, [exercises, startExerciseById]);
+  }, []);
+
+  useEffect(() => {
+    if (isLoading) {
+      return;
+    }
+    let active = true;
+    const revision = reminderRevision.current;
+    getLatestDisplayedWorkoutRequest().then(request => {
+      if (!active || !request || revision !== reminderRevision.current) {
+        return;
+      }
+      if (!exercises.some(item => item.id === request.exerciseId)) {
+        return;
+      }
+      setReminderRequest(current =>
+        !current || (request.scheduledAt ?? 0) > (current.scheduledAt ?? 0)
+          ? request
+          : current,
+      );
+    });
+    return () => {
+      active = false;
+    };
+  }, [isLoading, clockTick, exercises]);
 
   useEffect(() => {
     const ticker = setInterval(() => setClockTick(Date.now()), 30000);
-    return () => clearInterval(ticker);
+    const subscription = AppState.addEventListener('change', state => {
+      if (state === 'active') {
+        setClockTick(Date.now());
+      }
+    });
+    return () => {
+      clearInterval(ticker);
+      subscription.remove();
+    };
   }, []);
+
+  useEffect(() => {
+    if (isLoading || activeTab !== 'Home') {
+      return;
+    }
+    let current = true;
+    setTodayMuscleActivity({dateKey: todayKey, counts: null, error: false});
+    getMuscleActivityCounts(todayKey)
+      .then(counts => {
+        if (current) {
+          setTodayMuscleActivity({dateKey: todayKey, counts, error: false});
+        }
+      })
+      .catch(() => {
+        if (current) {
+          setTodayMuscleActivity({
+            dateKey: todayKey,
+            counts: null,
+            error: true,
+          });
+        }
+      });
+    return () => {
+      current = false;
+    };
+  }, [isLoading, activeTab, todayKey, recentSessions, exercises]);
 
   function startRandomExercise() {
     if (exercises.length === 0) {
@@ -665,21 +858,6 @@ function AppContent(): JSX.Element {
   async function handleSaveDailyPlan(
     plan: NewDailyWorkoutPlan & {id?: string},
   ) {
-    const access = dailyPlanCreationAccess({
-      isSignedIn: authStatus === 'signedIn',
-      isPremium: premium.isPremium,
-      existingPlanCount: dailyPlans.length,
-      isEditing:
-        plan.id !== undefined ||
-        dailyPlans.some(existing => existing.dateKey === plan.dateKey),
-    });
-    if (!access.allowed) {
-      throw new Error(
-        access.reason === 'account-required'
-          ? 'Create an account to add more than two custom workouts.'
-          : 'WorkoutPal Premium is required for more than two custom workouts.',
-      );
-    }
     if (plan.enabled) {
       await ensureNotificationPermission();
     }
@@ -771,6 +949,8 @@ function AppContent(): JSX.Element {
       assessment,
       plans: updatedPlans,
     });
+    setActiveTab(walkthroughSteps[0].target);
+    setWalkthroughStepIndex(0);
   }
 
   // Opt-in rewarded ad on the celebration screen: watch to double this session's
@@ -804,6 +984,7 @@ function AppContent(): JSX.Element {
   async function handleRecoveryCheckIn(input: {
     sessionId: string | null;
     exerciseId: string;
+    quantity?: number | null;
     painLevel: RecoveryPainLevel;
     energyLevel: RecoveryEnergyLevel;
   }): Promise<void> {
@@ -816,22 +997,47 @@ function AppContent(): JSX.Element {
       exerciseId: input.exerciseId,
       painLevel: input.painLevel,
       energyLevel: input.energyLevel,
+      quantity: input.quantity,
       notes: null,
     });
     const refreshed = await refreshActivity();
-    await requestWorkoutSync({
+    // Recovery is saved locally; a slow/offline server must not block returning Home.
+    requestWorkoutSync({
       activity: refreshed.activity,
       sessions: refreshed.sessions,
       mastery: refreshed.mastery,
       recovery: refreshed.recovery,
-    });
+    }).catch(() => undefined);
+  }
+
+  function showWalkthroughStep(index: number) {
+    const step = walkthroughSteps[index];
+    if (!step) {
+      return;
+    }
+
+    setRoute({name: 'tabs'});
+    setActiveTab(step.target);
+    setWalkthroughStepIndex(index);
+  }
+
+  async function handleCompleteWalkthrough() {
+    await setSetting(WALKTHROUGH_COMPLETED_KEY, '1');
+    setWalkthroughStepIndex(null);
+    setRoute({name: 'tabs'});
+    setActiveTab('Home');
+  }
+
+  async function handleRestartWalkthrough() {
+    await setSetting(WALKTHROUGH_COMPLETED_KEY, '0');
+    showWalkthroughStep(0);
   }
 
   if (route.name === 'session') {
     return (
       <SafeAreaView style={styles.appContainer}>
         <StatusBar
-          barStyle="dark-content"
+          barStyle={mode === 'dark' ? 'light-content' : 'dark-content'}
           backgroundColor={colors.background}
         />
         <SessionScreen
@@ -850,7 +1056,7 @@ function AppContent(): JSX.Element {
     return (
       <SafeAreaView style={styles.appContainer}>
         <StatusBar
-          barStyle="dark-content"
+          barStyle={mode === 'dark' ? 'light-content' : 'dark-content'}
           backgroundColor={colors.background}
         />
         <CelebrationScreen
@@ -891,11 +1097,13 @@ function AppContent(): JSX.Element {
     return (
       <SafeAreaView style={styles.appContainer}>
         <StatusBar
-          barStyle="dark-content"
+          barStyle={mode === 'dark' ? 'light-content' : 'dark-content'}
           backgroundColor={colors.background}
         />
         <AccountScreen
+          canRestartWalkthrough={isOfflineAdminAccountId(account?.id)}
           onClose={() => setRoute({name: 'tabs'})}
+          onRestartWalkthrough={handleRestartWalkthrough}
           streak={streak}
           totalScore={totalScore}
         />
@@ -907,7 +1115,7 @@ function AppContent(): JSX.Element {
     return (
       <SafeAreaView style={styles.appContainer}>
         <StatusBar
-          barStyle="dark-content"
+          barStyle={mode === 'dark' ? 'light-content' : 'dark-content'}
           backgroundColor={colors.background}
         />
         <OnboardingAssessmentScreen onComplete={handleCompleteOnboarding} />
@@ -917,11 +1125,21 @@ function AppContent(): JSX.Element {
 
   return (
     <SafeAreaView style={styles.appContainer}>
-      <StatusBar barStyle="dark-content" backgroundColor={colors.background} />
+      <StatusBar
+        barStyle={
+          isLoading
+            ? 'dark-content'
+            : mode === 'dark'
+            ? 'light-content'
+            : 'dark-content'
+        }
+        backgroundColor={isLoading ? LAUNCH_BACKGROUND : colors.background}
+      />
 
       {isLoading ? (
         <View style={styles.loadingState}>
-          <Text style={styles.loadingBrand}>WorkoutPal</Text>
+          <BrandMark size={144} />
+          <Text style={styles.loadingBrand}>RepBreak</Text>
           <Text style={styles.loadingText}>Warming up…</Text>
         </View>
       ) : (
@@ -934,16 +1152,42 @@ function AppContent(): JSX.Element {
 
           {activeTab === 'Home' ? (
             <HomeScreen
+              remindedExercise={remindedExercise}
+              remindedDurationSeconds={
+                reminderRequest?.durationSeconds ?? undefined
+              }
+              onStartReminder={() => {
+                if (remindedExercise) {
+                  startExerciseById(
+                    remindedExercise.id,
+                    exercises,
+                    reminderRequest?.durationSeconds,
+                  );
+                }
+              }}
+              onSelectMuscle={group => setMuscleSelection({group})}
+              onOpenWeeklyFocus={() => setMuscleSelection({group: null})}
+              weeklyFocusLabel={weeklyFocusLabel}
+              todayMuscleCounts={
+                todayMuscleActivity?.dateKey === todayKey
+                  ? todayMuscleActivity.counts
+                  : null
+              }
+              muscleMapError={
+                todayMuscleActivity?.dateKey === todayKey &&
+                todayMuscleActivity.error
+              }
+              plannedMuscleCounts={plannedMuscleCounts}
               streak={streak}
               totalXp={totalXp}
               todayCompleted={todayCompleted}
               dailyGoal={dailyGoal}
+              todayKey={todayKey}
               nextReminderMs={nextReminderMs}
               hasReminderPlans={plans.length > 0}
               suggestions={suggestions}
               todaysCoach={todaysCoach}
               gamification={gamification}
-              advancedCoachAccess={advancedCoachAccess}
               firstRunPlanReady={firstRunPlanReady}
               assessmentSummary={
                 onboardingAssessment
@@ -970,14 +1214,15 @@ function AppContent(): JSX.Element {
             />
           ) : activeTab === 'Plans' ? (
             <DailyPlansScreen
+              focusDate={focusDate}
+              focusRevision={focusRevision}
+              onSelectMuscle={group => setMuscleSelection({group})}
+              onOpenWeeklyFocus={() => setMuscleSelection({group: null})}
+              weeklyFocusLabel={weeklyFocusLabel}
               todayKey={todayKey}
               plans={dailyPlans}
               exercises={exercises}
               muscleCounts={muscleCounts}
-              isSignedIn={authStatus === 'signedIn'}
-              isPremium={premium.isPremium}
-              adaptiveAccess={adaptiveProgressionAccess}
-              onOpenAccount={() => setRoute({name: 'account'})}
               onSavePlan={handleSaveDailyPlan}
               onDeletePlan={handleDeleteDailyPlan}
               onGenerateAdaptiveWeek={handleGenerateAdaptiveWeek}
@@ -1014,7 +1259,6 @@ function AppContent(): JSX.Element {
               recentSessions={recentSessions}
               dailyGoal={dailyGoal}
               gamification={gamification}
-              deepStatsAccess={deepStatsAccess}
               signedIn={authStatus === 'signedIn'}
               onChangeDailyGoal={handleChangeDailyGoal}
               onOpenLeaderboard={() => setActiveTab('Leaderboards')}
@@ -1022,6 +1266,7 @@ function AppContent(): JSX.Element {
           ) : (
             <LeaderboardScreen
               signedIn={authStatus === 'signedIn'}
+              emailVerified={account?.emailVerified ?? false}
               accountName={account?.displayName ?? null}
               weekScore={weekScore}
               totalScore={totalScore}
@@ -1031,7 +1276,7 @@ function AppContent(): JSX.Element {
         </View>
       )}
 
-      <View style={styles.tabBar}>
+      <View testID="bottom-tab-bar" style={styles.tabBar}>
         {tabs.map(tab => {
           const isActive = activeTab === tab.name;
 
@@ -1043,7 +1288,7 @@ function AppContent(): JSX.Element {
               accessibilityState={{selected: isActive}}
               onPress={() => setActiveTab(tab.name)}
               style={[styles.tabItem, isActive && styles.tabItemActive]}>
-              <Text style={styles.tabIcon}>{tab.icon}</Text>
+              <NavigationIcon name={tab.icon} active={isActive} />
               <Text
                 numberOfLines={1}
                 style={[styles.tabLabel, isActive && styles.tabLabelActive]}>
@@ -1053,90 +1298,118 @@ function AppContent(): JSX.Element {
           );
         })}
       </View>
+
+      {muscleSelection ? (
+        <MusclePlanModal
+          initialGroup={muscleSelection.group}
+          todayKey={todayKey}
+          exercises={exercises}
+          plans={dailyPlans}
+          weeklyFocus={weeklyFocus}
+          onToggleFocus={toggleWeeklyFocus}
+          onAdd={addMuscleExercise}
+          onClose={() => setMuscleSelection(null)}
+        />
+      ) : null}
+      {walkthroughStepIndex !== null ? (
+        <WalkthroughModal
+          stepIndex={walkthroughStepIndex}
+          onBack={() => showWalkthroughStep(walkthroughStepIndex - 1)}
+          onNext={() => showWalkthroughStep(walkthroughStepIndex + 1)}
+          onFinish={handleCompleteWalkthrough}
+          onSkip={handleCompleteWalkthrough}
+        />
+      ) : null}
     </SafeAreaView>
   );
 }
 
-const styles = StyleSheet.create({
-  appContainer: {
-    backgroundColor: colors.background,
-    flex: 1,
-  },
-  screenContainer: {
-    flex: 1,
-  },
-  loadingState: {
-    alignItems: 'center',
-    flex: 1,
-    justifyContent: 'center',
-  },
-  loadingBrand: {
-    color: colors.primary,
-    fontSize: 34,
-    fontWeight: '900',
-    letterSpacing: -1,
-    marginBottom: spacing.sm,
-  },
-  loadingText: {
-    color: colors.textSecondary,
-    fontSize: 16,
-    fontWeight: '600',
-  },
-  errorBanner: {
-    backgroundColor: colors.redSoft,
-    borderColor: colors.red,
-    borderRadius: 12,
-    borderWidth: 2,
-    margin: spacing.lg,
-    padding: spacing.md,
-  },
-  errorBannerText: {
-    color: colors.redEdge,
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  tabBar: {
-    backgroundColor: colors.background,
-    borderTopColor: colors.border,
-    borderTopWidth: 2,
-    flexDirection: 'row',
-    paddingBottom: spacing.sm,
-    paddingHorizontal: spacing.sm,
-    paddingTop: spacing.sm,
-  },
-  tabItem: {
-    alignItems: 'center',
-    borderColor: 'transparent',
-    borderRadius: 12,
-    borderWidth: 2,
-    flex: 1,
-    paddingVertical: 6,
-  },
-  tabItemActive: {
-    backgroundColor: colors.blueSoft,
-    borderColor: colors.blue,
-  },
-  tabIcon: {
-    fontSize: 20,
-  },
-  tabLabel: {
-    color: colors.textMuted,
-    fontSize: 11,
-    fontWeight: '800',
-    marginTop: 2,
-  },
-  tabLabelActive: {
-    color: colors.blueEdge,
-  },
-});
+const createStyles = (colors: ThemeColors) =>
+  StyleSheet.create({
+    appContainer: {
+      backgroundColor: colors.background,
+      flex: 1,
+    },
+    screenContainer: {
+      flex: 1,
+    },
+    loadingState: {
+      alignItems: 'center',
+      backgroundColor: LAUNCH_BACKGROUND,
+      flex: 1,
+      justifyContent: 'center',
+    },
+    loadingBrand: {
+      color: LAUNCH_PLUM,
+      fontSize: 34,
+      fontWeight: '900',
+      letterSpacing: -1,
+      marginTop: 12,
+      marginBottom: spacing.sm,
+    },
+    loadingText: {
+      color: LAUNCH_MUTED,
+      fontSize: 16,
+      fontWeight: '600',
+    },
+    errorBanner: {
+      backgroundColor: colors.redSoft,
+      borderColor: colors.red,
+      borderRadius: 12,
+      borderWidth: 2,
+      margin: spacing.lg,
+      padding: spacing.md,
+    },
+    errorBannerText: {
+      color: colors.redEdge,
+      fontSize: 13,
+      fontWeight: '700',
+    },
+    tabBar: {
+      backgroundColor: colors.background,
+      borderTopColor: colors.border,
+      borderTopWidth: 2,
+      flexDirection: 'row',
+      // The root SafeAreaView already reserves the home-indicator inset.
+      paddingBottom: 0,
+      paddingHorizontal: spacing.sm,
+      paddingTop: 4,
+    },
+    tabItem: {
+      alignItems: 'center',
+      borderColor: 'transparent',
+      borderRadius: 12,
+      borderWidth: 2,
+      flex: 1,
+      minHeight: 48,
+      justifyContent: 'center',
+      paddingVertical: 4,
+    },
+    tabItemActive: {
+      backgroundColor: colors.blueSoft,
+      borderColor: colors.blue,
+    },
+
+    tabLabel: {
+      color: colors.textMuted,
+      fontSize: 11,
+      fontWeight: '800',
+      marginTop: 2,
+    },
+    tabLabelActive: {
+      color: colors.blueEdge,
+    },
+  });
 
 function App(): JSX.Element {
   return (
-    <AuthProvider>
-      <PremiumProvider>
-        <AppContent />
-      </PremiumProvider>
-    </AuthProvider>
+    <ThemeProvider>
+      <AuthProvider>
+        <PremiumProvider>
+          <AppContent />
+        </PremiumProvider>
+      </AuthProvider>
+    </ThemeProvider>
   );
 }
 

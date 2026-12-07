@@ -1,42 +1,12 @@
 /**
- * WorkoutPal design language — "the world's most playful gym".
+ * RepBreak design language — "the world's most playful gym".
  * Bold flat colors, chunky rounded shapes, and tactile 3D buttons,
  * following the Duolingo school of friendly, game-like UI.
  */
 
-export const colors = {
-  // Brand
-  primary: '#58CC02',
-  primaryEdge: '#46A302',
-  primarySoft: '#D7FFB8',
-
-  blue: '#1CB0F6',
-  blueEdge: '#1899D6',
-  blueSoft: '#DDF4FF',
-
-  gold: '#FFC800',
-  goldEdge: '#E5A600',
-  goldSoft: '#FFF5D3',
-
-  red: '#FF4B4B',
-  redEdge: '#EA2B2B',
-  redSoft: '#FFDFE0',
-
-  purple: '#CE82FF',
-  purpleSoft: '#F3E0FF',
-
-  // Neutrals (eel / wolf / hare / swan in Duolingo speak)
-  text: '#4B4B4B',
-  textSecondary: '#777777',
-  textMuted: '#AFAFAF',
-  border: '#E5E5E5',
-  background: '#FFFFFF',
-  backgroundAlt: '#F7F7F7',
-  white: '#FFFFFF',
-
-  disabled: '#E5E5E5',
-  disabledText: '#AFAFAF',
-} as const;
+export {colors, darkColors} from './palette';
+export type {ThemeColors} from './palette';
+export {ThemeProvider, useTheme, useThemedStyles} from './ThemeProvider';
 
 export const spacing = {
   xs: 4,

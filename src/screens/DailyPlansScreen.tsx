@@ -11,6 +11,7 @@ import {
 
 import {Button} from '../components/Button';
 import {MuscleBodyMap} from '../components/MuscleBodyMap';
+import type {MuscleGroup} from '../models';
 import {Pill} from '../components/Pill';
 import type {
   DailyPlanExercise,
@@ -19,12 +20,15 @@ import type {
   MuscleActivityCounts,
   NewDailyWorkoutPlan,
 } from '../models';
+
 import {
-  dailyPlanCreationAccess,
-  FREE_DAILY_PLAN_LIMIT,
-  type PremiumFeatureAccess,
-} from '../services/premium';
-import {colors, radii, spacing, type} from '../theme';
+  useTheme,
+  useThemedStyles,
+  type ThemeColors,
+  radii,
+  spacing,
+  type,
+} from '../theme';
 import {formatMuscleGroup} from '../utils/format';
 
 const durationOptions = [1, 3, 5, 8, 10, 15];
@@ -33,13 +37,15 @@ const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 type DailyPlansScreenProps = {
   todayKey: string;
+  focusDate?: string;
+  focusRevision?: number;
   plans: DailyWorkoutPlan[];
   exercises: Exercise[];
   muscleCounts: MuscleActivityCounts;
-  isSignedIn: boolean;
-  isPremium: boolean;
-  adaptiveAccess: PremiumFeatureAccess;
-  onOpenAccount: () => void;
+
+  onSelectMuscle?: (group: MuscleGroup) => void;
+  onOpenWeeklyFocus?: () => void;
+  weeklyFocusLabel?: string;
   onSavePlan: (plan: NewDailyWorkoutPlan & {id?: string}) => Promise<void>;
   onDeletePlan: (id: string) => Promise<void>;
   onGenerateAdaptiveWeek: () => Promise<void>;
@@ -122,20 +128,29 @@ function exerciseFor(id: string, exercises: Exercise[]): Exercise | undefined {
 
 export function DailyPlansScreen({
   todayKey,
+  focusDate,
+  focusRevision,
   plans,
   exercises,
   muscleCounts,
-  isSignedIn,
-  isPremium,
-  adaptiveAccess,
-  onOpenAccount,
+
+  onSelectMuscle,
+  onOpenWeeklyFocus,
+  weeklyFocusLabel,
   onSavePlan,
   onDeletePlan,
   onGenerateAdaptiveWeek,
   onStartExercise,
 }: DailyPlansScreenProps): JSX.Element {
+  const {colors, mode} = useTheme();
+  const styles = useThemedStyles(createStyles);
   const dates = useMemo(() => nextDates(todayKey), [todayKey]);
-  const [selectedDate, setSelectedDate] = useState(todayKey);
+  const [selectedDate, setSelectedDate] = useState(focusDate ?? todayKey);
+  useEffect(() => {
+    if (focusDate) {
+      setSelectedDate(focusDate);
+    }
+  }, [focusDate, focusRevision]);
   const activePlan =
     plans.find(item => item.dateKey === selectedDate) ??
     [...plans]
@@ -144,12 +159,7 @@ export function DailyPlansScreen({
       )
       .sort((a, b) => b.dateKey.localeCompare(a.dateKey))[0] ??
     null;
-  const creationAccess = dailyPlanCreationAccess({
-    isSignedIn,
-    isPremium,
-    existingPlanCount: plans.length,
-    isEditing: activePlan !== null,
-  });
+
   const [editing, setEditing] = useState(false);
   const [label, setLabel] = useState('My movement plan');
   const [startTime, setStartTime] = useState('09:00');
@@ -281,15 +291,6 @@ export function DailyPlansScreen({
       setError('Choose at least one exercise for this day.');
       return;
     }
-    if (!creationAccess.allowed) {
-      setError(
-        creationAccess.reason === 'account-required'
-          ? 'Create an account to add more than two custom workouts.'
-          : 'WorkoutPal Premium is required for more than two custom workouts.',
-      );
-      return;
-    }
-
     setSaving(true);
     setError(null);
     try {
@@ -362,7 +363,7 @@ export function DailyPlansScreen({
         </View>
       </View>
       <Text style={styles.subtitle}>
-        Choose the moves, set each timer, and let WorkoutPal keep your day on
+        Choose the moves, set each timer, and let RepBreak keep your day on
         track.
       </Text>
 
@@ -373,9 +374,7 @@ export function DailyPlansScreen({
           Mixes 2–3 strength days, mobility, cardio, recovery, missed-day
           catch-up, and rotates away from muscles you just trained.
         </Text>
-        {!adaptiveAccess.allowed ? (
-          <Text style={styles.adaptivePremiumHint}>{adaptiveAccess.label}</Text>
-        ) : null}
+
         <Button
           label={generatingWeek ? 'Building…' : 'Build adaptive week'}
           accessibilityLabel="Build adaptive weekly workout plan"
@@ -536,39 +535,16 @@ export function DailyPlansScreen({
           <View style={styles.emptyIcon}>
             <Text style={styles.emptyIconText}>＋</Text>
           </View>
-          <Text style={styles.emptyTitle}>
-            {creationAccess.allowed
-              ? 'Build today’s workout'
-              : creationAccess.reason === 'account-required'
-              ? 'Your two free workouts are ready'
-              : 'Unlock unlimited workouts'}
-          </Text>
+          <Text style={styles.emptyTitle}>Build today’s workout</Text>
           <Text style={styles.emptyText}>
-            {creationAccess.allowed
-              ? 'Pick exercises, give each one its own timer, then choose how often you want a nudge.'
-              : creationAccess.reason === 'account-required'
-              ? `Free users can save ${FREE_DAILY_PLAN_LIMIT} custom workouts. Create an account to upgrade and add more.`
-              : 'Premium removes ads and lets you save as many custom daily workouts as you want.'}
+            Pick exercises, give each one its own timer, then choose how often
+            you want a nudge.
           </Text>
           <Button
-            accessibilityLabel={
-              creationAccess.allowed
-                ? 'Build daily workout plan'
-                : creationAccess.reason === 'account-required'
-                ? 'Create account for more workouts'
-                : 'Unlock premium for unlimited workouts'
-            }
-            label={
-              creationAccess.allowed
-                ? 'Build my plan'
-                : creationAccess.reason === 'account-required'
-                ? 'Create account'
-                : 'Unlock Premium'
-            }
-            variant={creationAccess.allowed ? 'blue' : 'gold'}
-            onPress={() =>
-              creationAccess.allowed ? setEditing(true) : onOpenAccount()
-            }
+            accessibilityLabel="Build daily workout plan"
+            label="Build my plan"
+            variant="blue"
+            onPress={() => setEditing(true)}
           />
         </View>
       ) : (
@@ -583,6 +559,7 @@ export function DailyPlansScreen({
 
             <Text style={styles.fieldLabel}>Plan name</Text>
             <TextInput
+              keyboardAppearance={mode}
               accessibilityLabel="Daily plan name"
               onChangeText={setLabel}
               placeholder="Afternoon energy reset"
@@ -704,6 +681,7 @@ export function DailyPlansScreen({
 
             <Text style={styles.fieldLabel}>Add exercises</Text>
             <TextInput
+              keyboardAppearance={mode}
               accessibilityLabel="Search exercises for daily plan"
               onChangeText={setSearch}
               placeholder="Search by move or body area…"
@@ -739,6 +717,7 @@ export function DailyPlansScreen({
               <View style={styles.timeField}>
                 <Text style={styles.miniLabel}>FIRST EXERCISE</Text>
                 <TextInput
+                  keyboardAppearance={mode}
                   accessibilityLabel="Daily plan reminder start time"
                   onChangeText={setStartTime}
                   style={styles.timeInput}
@@ -749,6 +728,7 @@ export function DailyPlansScreen({
               <View style={styles.timeField}>
                 <Text style={styles.miniLabel}>END</Text>
                 <TextInput
+                  keyboardAppearance={mode}
                   accessibilityLabel="Daily plan reminder end time"
                   onChangeText={setEndTime}
                   style={styles.timeInput}
@@ -841,7 +821,12 @@ export function DailyPlansScreen({
         </View>
       )}
 
-      <MuscleBodyMap counts={muscleCounts} />
+      <MuscleBodyMap
+        onSelectMuscle={editing ? undefined : onSelectMuscle}
+        onOpenWeeklyFocus={editing ? undefined : onOpenWeeklyFocus}
+        weeklyFocusLabel={weeklyFocusLabel}
+        counts={muscleCounts}
+      />
 
       <View style={styles.insightCard}>
         <Text style={styles.insightEmoji}>◎</Text>
@@ -857,482 +842,498 @@ export function DailyPlansScreen({
   );
 }
 
-const styles = StyleSheet.create({
-  content: {
-    gap: spacing.lg,
-    paddingBottom: 140,
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.lg,
-  },
-  header: {
-    alignItems: 'center',
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-  },
-  eyebrow: {
-    color: colors.blueEdge,
-    fontSize: 10,
-    fontWeight: '900',
-    letterSpacing: 1.5,
-    marginBottom: 3,
-  },
-  title: {...type.hero, color: colors.text},
-  subtitle: {...type.body, color: colors.textSecondary, marginTop: -10},
-  adaptiveCard: {
-    backgroundColor: colors.blueSoft,
-    borderColor: colors.blue,
-    borderRadius: radii.xl,
-    borderWidth: 2,
-    gap: spacing.sm,
-    padding: spacing.lg,
-  },
-  adaptiveEyebrow: {
-    color: colors.blueEdge,
-    fontSize: 11,
-    fontWeight: '900',
-    letterSpacing: 1,
-  },
-  adaptiveTitle: {
-    color: colors.text,
-    fontSize: 20,
-    fontWeight: '900',
-  },
-  adaptiveText: {
-    color: colors.textSecondary,
-    fontSize: 14,
-    fontWeight: '600',
-    lineHeight: 21,
-  },
-  adaptivePremiumHint: {
-    color: colors.goldEdge,
-    fontSize: 12,
-    fontWeight: '900',
-    lineHeight: 17,
-  },
-  headerMetric: {
-    alignItems: 'center',
-    backgroundColor: colors.blueSoft,
-    borderColor: colors.blue,
-    borderRadius: radii.lg,
-    borderWidth: 2,
-    minWidth: 58,
-    padding: 7,
-  },
-  headerMetricValue: {color: colors.blueEdge, fontSize: 20, fontWeight: '900'},
-  headerMetricLabel: {color: colors.blueEdge, fontSize: 10, fontWeight: '800'},
-  dateStrip: {gap: 9, paddingVertical: 2},
-  dateCard: {
-    alignItems: 'center',
-    backgroundColor: colors.backgroundAlt,
-    borderColor: colors.border,
-    borderRadius: 18,
-    borderWidth: 2,
-    height: 76,
-    justifyContent: 'center',
-    width: 58,
-  },
-  dateCardSelected: {
-    backgroundColor: colors.blue,
-    borderColor: colors.blueEdge,
-    transform: [{translateY: -2}],
-  },
-  dateWeekday: {
-    color: colors.textMuted,
-    fontSize: 9,
-    fontWeight: '900',
-    letterSpacing: 0.6,
-  },
-  dateNumber: {
-    color: colors.text,
-    fontSize: 22,
-    fontWeight: '900',
-    marginVertical: 1,
-  },
-  dateTextSelected: {color: colors.white},
-  dateDot: {
-    backgroundColor: 'transparent',
-    borderRadius: 3,
-    height: 6,
-    width: 6,
-  },
-  dateDotPlanned: {backgroundColor: colors.gold},
-  planShell: {
-    backgroundColor: colors.blueSoft,
-    borderColor: '#B8E7FC',
-    borderRadius: 28,
-    borderWidth: 2,
-    padding: 5,
-  },
-  planCard: {
-    backgroundColor: colors.white,
-    borderColor: colors.border,
-    borderRadius: 22,
-    borderWidth: 2,
-    gap: spacing.lg,
-    padding: spacing.lg,
-  },
-  planTopRow: {
-    alignItems: 'flex-start',
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-  },
-  planTitleBlock: {flex: 1},
-  planDate: {
-    color: colors.blueEdge,
-    fontSize: 10,
-    fontWeight: '900',
-    letterSpacing: 0.8,
-    textTransform: 'uppercase',
-  },
-  planTitle: {
-    color: colors.text,
-    fontSize: 22,
-    fontWeight: '900',
-    marginTop: 3,
-  },
-  statusPill: {
-    backgroundColor: colors.primarySoft,
-    borderRadius: radii.pill,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-  },
-  statusPillOff: {backgroundColor: colors.backgroundAlt},
-  statusPillText: {
-    color: colors.primaryEdge,
-    fontSize: 9,
-    fontWeight: '900',
-    letterSpacing: 0.7,
-  },
-  planMetrics: {
-    alignItems: 'center',
-    backgroundColor: colors.backgroundAlt,
-    borderRadius: radii.lg,
-    flexDirection: 'row',
-    padding: spacing.md,
-  },
-  planMetric: {alignItems: 'center', flex: 1},
-  planMetricWide: {alignItems: 'center', flex: 1.7},
-  planMetricValue: {color: colors.text, fontSize: 19, fontWeight: '900'},
-  planMetricValueSmall: {color: colors.text, fontSize: 12, fontWeight: '900'},
-  planMetricLabel: {
-    color: colors.textMuted,
-    fontSize: 9,
-    fontWeight: '800',
-    marginTop: 2,
-  },
-  planMetricDivider: {backgroundColor: colors.border, height: 28, width: 2},
-  timeline: {gap: 0},
-  timelineRow: {alignItems: 'center', flexDirection: 'row', minHeight: 72},
-  timelineRail: {alignItems: 'center', alignSelf: 'stretch', width: 32},
-  timelineNumber: {
-    alignItems: 'center',
-    backgroundColor: colors.primary,
-    borderColor: colors.primaryEdge,
-    borderRadius: 15,
-    borderWidth: 2,
-    height: 30,
-    justifyContent: 'center',
-    width: 30,
-  },
-  timelineNumberText: {color: colors.white, fontSize: 12, fontWeight: '900'},
-  timelineLine: {backgroundColor: colors.primarySoft, flex: 1, width: 3},
-  timelineBody: {flex: 1, paddingHorizontal: spacing.sm},
-  exerciseName: {color: colors.text, fontSize: 15, fontWeight: '900'},
-  muscleRow: {flexDirection: 'row', flexWrap: 'wrap', gap: 4, marginTop: 4},
-  muscleTag: {
-    backgroundColor: colors.purpleSoft,
-    borderRadius: radii.pill,
-    color: colors.textSecondary,
-    fontSize: 9,
-    fontWeight: '800',
-    overflow: 'hidden',
-    paddingHorizontal: 6,
-    paddingVertical: 3,
-  },
-  durationBadge: {
-    alignItems: 'center',
-    backgroundColor: colors.goldSoft,
-    borderColor: colors.gold,
-    borderRadius: 12,
-    borderWidth: 2,
-    marginRight: 7,
-    minWidth: 42,
-    paddingVertical: 4,
-  },
-  durationValue: {color: colors.text, fontSize: 15, fontWeight: '900'},
-  durationUnit: {color: colors.textSecondary, fontSize: 7, fontWeight: '900'},
-  playButton: {
-    alignItems: 'center',
-    backgroundColor: colors.blue,
-    borderBottomColor: colors.blueEdge,
-    borderBottomWidth: 4,
-    borderRadius: 18,
-    height: 38,
-    justifyContent: 'center',
-    width: 38,
-  },
-  playButtonText: {color: colors.white, fontSize: 12, fontWeight: '900'},
-  emptyPlan: {
-    alignItems: 'center',
-    backgroundColor: colors.blueSoft,
-    borderColor: colors.blue,
-    borderRadius: 24,
-    borderStyle: 'dashed',
-    borderWidth: 2,
-    gap: spacing.md,
-    padding: spacing.xl,
-  },
-  emptyIcon: {
-    alignItems: 'center',
-    backgroundColor: colors.white,
-    borderColor: colors.blue,
-    borderRadius: 29,
-    borderWidth: 2,
-    height: 58,
-    justifyContent: 'center',
-    width: 58,
-  },
-  emptyIconText: {color: colors.blue, fontSize: 30, fontWeight: '700'},
-  emptyTitle: {color: colors.text, fontSize: 20, fontWeight: '900'},
-  emptyText: {
-    color: colors.textSecondary,
-    fontSize: 14,
-    fontWeight: '600',
-    lineHeight: 20,
-    textAlign: 'center',
-  },
-  editorShell: {
-    backgroundColor: '#FFF9E5',
-    borderColor: colors.goldSoft,
-    borderRadius: 28,
-    borderWidth: 2,
-    padding: 5,
-  },
-  editorCard: {
-    backgroundColor: colors.white,
-    borderColor: colors.border,
-    borderRadius: 22,
-    borderWidth: 2,
-    gap: spacing.md,
-    padding: spacing.lg,
-  },
-  editorEyebrow: {
-    color: colors.goldEdge,
-    fontSize: 10,
-    fontWeight: '900',
-    letterSpacing: 1,
-  },
-  editorTitle: {color: colors.text, fontSize: 24, fontWeight: '900'},
-  fieldHeadingRow: {
-    alignItems: 'center',
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-  },
-  fieldLabel: {
-    color: colors.text,
-    fontSize: 13,
-    fontWeight: '900',
-    marginTop: 4,
-  },
-  fieldMeta: {color: colors.textSecondary, fontSize: 11, fontWeight: '800'},
-  input: {
-    backgroundColor: colors.backgroundAlt,
-    borderColor: colors.border,
-    borderRadius: 14,
-    borderWidth: 2,
-    color: colors.text,
-    fontSize: 15,
-    fontWeight: '700',
-    paddingHorizontal: spacing.md,
-    paddingVertical: 12,
-  },
-  selectedEmpty: {
-    backgroundColor: colors.backgroundAlt,
-    borderRadius: radii.md,
-    padding: spacing.lg,
-  },
-  selectedEmptyText: {
-    color: colors.textMuted,
-    fontSize: 13,
-    fontWeight: '700',
-    textAlign: 'center',
-  },
-  selectedCard: {
-    backgroundColor: colors.backgroundAlt,
-    borderColor: colors.border,
-    borderRadius: radii.lg,
-    borderWidth: 2,
-    gap: spacing.sm,
-    padding: spacing.md,
-  },
-  selectedHeader: {alignItems: 'center', flexDirection: 'row'},
-  selectedOrder: {
-    alignItems: 'center',
-    backgroundColor: colors.primary,
-    borderRadius: 13,
-    height: 26,
-    justifyContent: 'center',
-    marginRight: 8,
-    width: 26,
-  },
-  selectedOrderText: {color: colors.white, fontSize: 11, fontWeight: '900'},
-  selectedBody: {flex: 1},
-  selectedName: {color: colors.text, fontSize: 14, fontWeight: '900'},
-  selectedMuscles: {
-    color: colors.textSecondary,
-    fontSize: 10,
-    fontWeight: '700',
-    marginTop: 2,
-  },
-  reorderButtons: {flexDirection: 'row'},
-  reorderButton: {
-    alignItems: 'center',
-    height: 30,
-    justifyContent: 'center',
-    width: 25,
-  },
-  reorderText: {color: colors.blue, fontSize: 16, fontWeight: '900'},
-  removeButton: {
-    alignItems: 'center',
-    backgroundColor: colors.redSoft,
-    borderRadius: 14,
-    height: 28,
-    justifyContent: 'center',
-    width: 28,
-  },
-  removeButtonText: {color: colors.redEdge, fontSize: 18, fontWeight: '900'},
-  durationOptions: {gap: 7},
-  setsRow: {
-    alignItems: 'center',
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-  },
-  setsLabel: {
-    color: colors.textSecondary,
-    fontSize: 9,
-    fontWeight: '900',
-    letterSpacing: 0.6,
-  },
-  stepper: {alignItems: 'center', flexDirection: 'row', gap: 10},
-  stepperButton: {
-    alignItems: 'center',
-    backgroundColor: colors.blueSoft,
-    borderColor: colors.blue,
-    borderRadius: 14,
-    borderWidth: 2,
-    height: 30,
-    justifyContent: 'center',
-    width: 30,
-  },
-  stepperButtonText: {color: colors.blueEdge, fontSize: 17, fontWeight: '900'},
-  stepperValue: {
-    color: colors.text,
-    fontSize: 16,
-    fontWeight: '900',
-    minWidth: 20,
-    textAlign: 'center',
-  },
-  exercisePicker: {
-    borderColor: colors.border,
-    borderRadius: radii.lg,
-    borderWidth: 2,
-    maxHeight: 375,
-    overflow: 'hidden',
-  },
-  pickerRow: {
-    alignItems: 'center',
-    borderBottomColor: colors.border,
-    borderBottomWidth: 1,
-    flexDirection: 'row',
-    minHeight: 58,
-    paddingHorizontal: spacing.md,
-  },
-  pickerPlus: {
-    alignItems: 'center',
-    backgroundColor: colors.blueSoft,
-    borderRadius: 14,
-    height: 28,
-    justifyContent: 'center',
-    marginRight: 9,
-    width: 28,
-  },
-  pickerPlusText: {color: colors.blue, fontSize: 17, fontWeight: '900'},
-  pickerBody: {flex: 1},
-  pickerName: {color: colors.text, fontSize: 13, fontWeight: '900'},
-  pickerMeta: {
-    color: colors.textSecondary,
-    fontSize: 10,
-    fontWeight: '600',
-    marginTop: 2,
-  },
-  pickerDuration: {color: colors.textMuted, fontSize: 11, fontWeight: '900'},
-  timeRow: {alignItems: 'center', flexDirection: 'row', gap: spacing.sm},
-  timeField: {
-    backgroundColor: colors.blueSoft,
-    borderColor: colors.blue,
-    borderRadius: radii.lg,
-    borderWidth: 2,
-    flex: 1,
-    paddingHorizontal: spacing.md,
-    paddingVertical: 8,
-  },
-  miniLabel: {
-    color: colors.blueEdge,
-    fontSize: 8,
-    fontWeight: '900',
-    letterSpacing: 1,
-  },
-  timeInput: {
-    color: colors.text,
-    fontSize: 19,
-    fontWeight: '900',
-    paddingVertical: 2,
-  },
-  timeArrow: {color: colors.textMuted, fontSize: 18, fontWeight: '900'},
-  intervalWrap: {flexDirection: 'row', flexWrap: 'wrap', gap: 7},
-  toggleRow: {
-    alignItems: 'center',
-    backgroundColor: colors.primarySoft,
-    borderRadius: radii.lg,
-    flexDirection: 'row',
-    padding: spacing.md,
-  },
-  toggleBody: {flex: 1},
-  toggleTitle: {color: colors.text, fontSize: 14, fontWeight: '900'},
-  toggleText: {
-    color: colors.textSecondary,
-    fontSize: 11,
-    fontWeight: '600',
-    marginTop: 2,
-  },
-  errorText: {
-    backgroundColor: colors.redSoft,
-    borderRadius: radii.md,
-    color: colors.redEdge,
-    fontSize: 12,
-    fontWeight: '800',
-    padding: spacing.md,
-  },
-  deletePlan: {alignItems: 'center', padding: spacing.md},
-  deletePlanText: {color: colors.redEdge, fontSize: 13, fontWeight: '800'},
-  insightCard: {
-    alignItems: 'center',
-    backgroundColor: colors.purpleSoft,
-    borderColor: colors.purple,
-    borderRadius: radii.lg,
-    borderWidth: 2,
-    flexDirection: 'row',
-    gap: spacing.md,
-    padding: spacing.lg,
-  },
-  insightEmoji: {color: colors.purple, fontSize: 30, fontWeight: '900'},
-  insightBody: {flex: 1},
-  insightTitle: {color: colors.text, fontSize: 14, fontWeight: '900'},
-  insightText: {
-    color: colors.textSecondary,
-    fontSize: 12,
-    fontWeight: '600',
-    lineHeight: 18,
-    marginTop: 3,
-  },
-});
+const createStyles = (colors: ThemeColors) =>
+  StyleSheet.create({
+    content: {
+      gap: spacing.lg,
+      paddingBottom: 140,
+      paddingHorizontal: spacing.lg,
+      paddingTop: spacing.lg,
+    },
+    header: {
+      alignItems: 'center',
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+    },
+    eyebrow: {
+      color: colors.blueEdge,
+      fontSize: 10,
+      fontWeight: '900',
+      letterSpacing: 1.5,
+      marginBottom: 3,
+    },
+    title: {...type.hero, color: colors.text},
+    subtitle: {...type.body, color: colors.textSecondary, marginTop: -10},
+    adaptiveCard: {
+      backgroundColor: colors.blueSoft,
+      borderColor: colors.blue,
+      borderRadius: radii.xl,
+      borderWidth: 2,
+      gap: spacing.sm,
+      padding: spacing.lg,
+    },
+    adaptiveEyebrow: {
+      color: colors.blueEdge,
+      fontSize: 11,
+      fontWeight: '900',
+      letterSpacing: 1,
+    },
+    adaptiveTitle: {
+      color: colors.text,
+      fontSize: 20,
+      fontWeight: '900',
+    },
+    adaptiveText: {
+      color: colors.textSecondary,
+      fontSize: 14,
+      fontWeight: '600',
+      lineHeight: 21,
+    },
+
+    headerMetric: {
+      alignItems: 'center',
+      backgroundColor: colors.blueSoft,
+      borderColor: colors.blue,
+      borderRadius: radii.lg,
+      borderWidth: 2,
+      minWidth: 58,
+      padding: 7,
+    },
+    headerMetricValue: {
+      color: colors.blueEdge,
+      fontSize: 20,
+      fontWeight: '900',
+    },
+    headerMetricLabel: {
+      color: colors.blueEdge,
+      fontSize: 10,
+      fontWeight: '800',
+    },
+    dateStrip: {gap: 9, paddingVertical: 2},
+    dateCard: {
+      alignItems: 'center',
+      backgroundColor: colors.backgroundAlt,
+      borderColor: colors.border,
+      borderRadius: 18,
+      borderWidth: 2,
+      height: 76,
+      justifyContent: 'center',
+      width: 58,
+    },
+    dateCardSelected: {
+      backgroundColor: colors.blue,
+      borderColor: colors.blueEdge,
+      transform: [{translateY: -2}],
+    },
+    dateWeekday: {
+      color: colors.textMuted,
+      fontSize: 9,
+      fontWeight: '900',
+      letterSpacing: 0.6,
+    },
+    dateNumber: {
+      color: colors.text,
+      fontSize: 22,
+      fontWeight: '900',
+      marginVertical: 1,
+    },
+    dateTextSelected: {color: colors.onAccent},
+    dateDot: {
+      backgroundColor: 'transparent',
+      borderRadius: 3,
+      height: 6,
+      width: 6,
+    },
+    dateDotPlanned: {backgroundColor: colors.gold},
+    planShell: {
+      backgroundColor: colors.blueSoft,
+      borderColor: colors.border,
+      borderRadius: 28,
+      borderWidth: 2,
+      padding: 5,
+    },
+    planCard: {
+      backgroundColor: colors.surface,
+      borderColor: colors.border,
+      borderRadius: 22,
+      borderWidth: 2,
+      gap: spacing.lg,
+      padding: spacing.lg,
+    },
+    planTopRow: {
+      alignItems: 'flex-start',
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+    },
+    planTitleBlock: {flex: 1},
+    planDate: {
+      color: colors.blueEdge,
+      fontSize: 10,
+      fontWeight: '900',
+      letterSpacing: 0.8,
+      textTransform: 'uppercase',
+    },
+    planTitle: {
+      color: colors.text,
+      fontSize: 22,
+      fontWeight: '900',
+      marginTop: 3,
+    },
+    statusPill: {
+      backgroundColor: colors.primarySoft,
+      borderRadius: radii.pill,
+      paddingHorizontal: 10,
+      paddingVertical: 6,
+    },
+    statusPillOff: {backgroundColor: colors.backgroundAlt},
+    statusPillText: {
+      color: colors.primaryEdge,
+      fontSize: 9,
+      fontWeight: '900',
+      letterSpacing: 0.7,
+    },
+    planMetrics: {
+      alignItems: 'center',
+      backgroundColor: colors.backgroundAlt,
+      borderRadius: radii.lg,
+      flexDirection: 'row',
+      padding: spacing.md,
+    },
+    planMetric: {alignItems: 'center', flex: 1},
+    planMetricWide: {alignItems: 'center', flex: 1.7},
+    planMetricValue: {color: colors.text, fontSize: 19, fontWeight: '900'},
+    planMetricValueSmall: {color: colors.text, fontSize: 12, fontWeight: '900'},
+    planMetricLabel: {
+      color: colors.textMuted,
+      fontSize: 9,
+      fontWeight: '800',
+      marginTop: 2,
+    },
+    planMetricDivider: {backgroundColor: colors.border, height: 28, width: 2},
+    timeline: {gap: 0},
+    timelineRow: {alignItems: 'center', flexDirection: 'row', minHeight: 72},
+    timelineRail: {alignItems: 'center', alignSelf: 'stretch', width: 32},
+    timelineNumber: {
+      alignItems: 'center',
+      backgroundColor: colors.primary,
+      borderColor: colors.primaryEdge,
+      borderRadius: 15,
+      borderWidth: 2,
+      height: 30,
+      justifyContent: 'center',
+      width: 30,
+    },
+    timelineNumberText: {
+      color: colors.onAccent,
+      fontSize: 12,
+      fontWeight: '900',
+    },
+    timelineLine: {backgroundColor: colors.primarySoft, flex: 1, width: 3},
+    timelineBody: {flex: 1, paddingHorizontal: spacing.sm},
+    exerciseName: {color: colors.text, fontSize: 15, fontWeight: '900'},
+    muscleRow: {flexDirection: 'row', flexWrap: 'wrap', gap: 4, marginTop: 4},
+    muscleTag: {
+      backgroundColor: colors.purpleSoft,
+      borderRadius: radii.pill,
+      color: colors.textSecondary,
+      fontSize: 9,
+      fontWeight: '800',
+      overflow: 'hidden',
+      paddingHorizontal: 6,
+      paddingVertical: 3,
+    },
+    durationBadge: {
+      alignItems: 'center',
+      backgroundColor: colors.goldSoft,
+      borderColor: colors.gold,
+      borderRadius: 12,
+      borderWidth: 2,
+      marginRight: 7,
+      minWidth: 42,
+      paddingVertical: 4,
+    },
+    durationValue: {color: colors.text, fontSize: 15, fontWeight: '900'},
+    durationUnit: {color: colors.textSecondary, fontSize: 7, fontWeight: '900'},
+    playButton: {
+      alignItems: 'center',
+      backgroundColor: colors.blue,
+      borderBottomColor: colors.blueEdge,
+      borderBottomWidth: 4,
+      borderRadius: 18,
+      height: 38,
+      justifyContent: 'center',
+      width: 38,
+    },
+    playButtonText: {color: colors.onAccent, fontSize: 12, fontWeight: '900'},
+    emptyPlan: {
+      alignItems: 'center',
+      backgroundColor: colors.blueSoft,
+      borderColor: colors.blue,
+      borderRadius: 24,
+      borderStyle: 'dashed',
+      borderWidth: 2,
+      gap: spacing.md,
+      padding: spacing.xl,
+    },
+    emptyIcon: {
+      alignItems: 'center',
+      backgroundColor: colors.surface,
+      borderColor: colors.blue,
+      borderRadius: 29,
+      borderWidth: 2,
+      height: 58,
+      justifyContent: 'center',
+      width: 58,
+    },
+    emptyIconText: {color: colors.blue, fontSize: 30, fontWeight: '700'},
+    emptyTitle: {color: colors.text, fontSize: 20, fontWeight: '900'},
+    emptyText: {
+      color: colors.textSecondary,
+      fontSize: 14,
+      fontWeight: '600',
+      lineHeight: 20,
+      textAlign: 'center',
+    },
+    editorShell: {
+      backgroundColor: colors.goldSoft,
+      borderColor: colors.goldSoft,
+      borderRadius: 28,
+      borderWidth: 2,
+      padding: 5,
+    },
+    editorCard: {
+      backgroundColor: colors.surface,
+      borderColor: colors.border,
+      borderRadius: 22,
+      borderWidth: 2,
+      gap: spacing.md,
+      padding: spacing.lg,
+    },
+    editorEyebrow: {
+      color: colors.goldEdge,
+      fontSize: 10,
+      fontWeight: '900',
+      letterSpacing: 1,
+    },
+    editorTitle: {color: colors.text, fontSize: 24, fontWeight: '900'},
+    fieldHeadingRow: {
+      alignItems: 'center',
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+    },
+    fieldLabel: {
+      color: colors.text,
+      fontSize: 13,
+      fontWeight: '900',
+      marginTop: 4,
+    },
+    fieldMeta: {color: colors.textSecondary, fontSize: 11, fontWeight: '800'},
+    input: {
+      backgroundColor: colors.backgroundAlt,
+      borderColor: colors.border,
+      borderRadius: 14,
+      borderWidth: 2,
+      color: colors.text,
+      fontSize: 15,
+      fontWeight: '700',
+      paddingHorizontal: spacing.md,
+      paddingVertical: 12,
+    },
+    selectedEmpty: {
+      backgroundColor: colors.backgroundAlt,
+      borderRadius: radii.md,
+      padding: spacing.lg,
+    },
+    selectedEmptyText: {
+      color: colors.textMuted,
+      fontSize: 13,
+      fontWeight: '700',
+      textAlign: 'center',
+    },
+    selectedCard: {
+      backgroundColor: colors.backgroundAlt,
+      borderColor: colors.border,
+      borderRadius: radii.lg,
+      borderWidth: 2,
+      gap: spacing.sm,
+      padding: spacing.md,
+    },
+    selectedHeader: {alignItems: 'center', flexDirection: 'row'},
+    selectedOrder: {
+      alignItems: 'center',
+      backgroundColor: colors.primary,
+      borderRadius: 13,
+      height: 26,
+      justifyContent: 'center',
+      marginRight: 8,
+      width: 26,
+    },
+    selectedOrderText: {
+      color: colors.onAccent,
+      fontSize: 11,
+      fontWeight: '900',
+    },
+    selectedBody: {flex: 1},
+    selectedName: {color: colors.text, fontSize: 14, fontWeight: '900'},
+    selectedMuscles: {
+      color: colors.textSecondary,
+      fontSize: 10,
+      fontWeight: '700',
+      marginTop: 2,
+    },
+    reorderButtons: {flexDirection: 'row'},
+    reorderButton: {
+      alignItems: 'center',
+      height: 30,
+      justifyContent: 'center',
+      width: 25,
+    },
+    reorderText: {color: colors.blue, fontSize: 16, fontWeight: '900'},
+    removeButton: {
+      alignItems: 'center',
+      backgroundColor: colors.redSoft,
+      borderRadius: 14,
+      height: 28,
+      justifyContent: 'center',
+      width: 28,
+    },
+    removeButtonText: {color: colors.redEdge, fontSize: 18, fontWeight: '900'},
+    durationOptions: {gap: 7},
+    setsRow: {
+      alignItems: 'center',
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+    },
+    setsLabel: {
+      color: colors.textSecondary,
+      fontSize: 9,
+      fontWeight: '900',
+      letterSpacing: 0.6,
+    },
+    stepper: {alignItems: 'center', flexDirection: 'row', gap: 10},
+    stepperButton: {
+      alignItems: 'center',
+      backgroundColor: colors.blueSoft,
+      borderColor: colors.blue,
+      borderRadius: 14,
+      borderWidth: 2,
+      height: 30,
+      justifyContent: 'center',
+      width: 30,
+    },
+    stepperButtonText: {
+      color: colors.blueEdge,
+      fontSize: 17,
+      fontWeight: '900',
+    },
+    stepperValue: {
+      color: colors.text,
+      fontSize: 16,
+      fontWeight: '900',
+      minWidth: 20,
+      textAlign: 'center',
+    },
+    exercisePicker: {
+      borderColor: colors.border,
+      borderRadius: radii.lg,
+      borderWidth: 2,
+      maxHeight: 375,
+      overflow: 'hidden',
+    },
+    pickerRow: {
+      alignItems: 'center',
+      borderBottomColor: colors.border,
+      borderBottomWidth: 1,
+      flexDirection: 'row',
+      minHeight: 58,
+      paddingHorizontal: spacing.md,
+    },
+    pickerPlus: {
+      alignItems: 'center',
+      backgroundColor: colors.blueSoft,
+      borderRadius: 14,
+      height: 28,
+      justifyContent: 'center',
+      marginRight: 9,
+      width: 28,
+    },
+    pickerPlusText: {color: colors.blue, fontSize: 17, fontWeight: '900'},
+    pickerBody: {flex: 1},
+    pickerName: {color: colors.text, fontSize: 13, fontWeight: '900'},
+    pickerMeta: {
+      color: colors.textSecondary,
+      fontSize: 10,
+      fontWeight: '600',
+      marginTop: 2,
+    },
+    pickerDuration: {color: colors.textMuted, fontSize: 11, fontWeight: '900'},
+    timeRow: {alignItems: 'center', flexDirection: 'row', gap: spacing.sm},
+    timeField: {
+      backgroundColor: colors.blueSoft,
+      borderColor: colors.blue,
+      borderRadius: radii.lg,
+      borderWidth: 2,
+      flex: 1,
+      paddingHorizontal: spacing.md,
+      paddingVertical: 8,
+    },
+    miniLabel: {
+      color: colors.blueEdge,
+      fontSize: 8,
+      fontWeight: '900',
+      letterSpacing: 1,
+    },
+    timeInput: {
+      color: colors.text,
+      fontSize: 19,
+      fontWeight: '900',
+      paddingVertical: 2,
+    },
+    timeArrow: {color: colors.textMuted, fontSize: 18, fontWeight: '900'},
+    intervalWrap: {flexDirection: 'row', flexWrap: 'wrap', gap: 7},
+    toggleRow: {
+      alignItems: 'center',
+      backgroundColor: colors.primarySoft,
+      borderRadius: radii.lg,
+      flexDirection: 'row',
+      padding: spacing.md,
+    },
+    toggleBody: {flex: 1},
+    toggleTitle: {color: colors.text, fontSize: 14, fontWeight: '900'},
+    toggleText: {
+      color: colors.textSecondary,
+      fontSize: 11,
+      fontWeight: '600',
+      marginTop: 2,
+    },
+    errorText: {
+      backgroundColor: colors.redSoft,
+      borderRadius: radii.md,
+      color: colors.redEdge,
+      fontSize: 12,
+      fontWeight: '800',
+      padding: spacing.md,
+    },
+    deletePlan: {alignItems: 'center', padding: spacing.md},
+    deletePlanText: {color: colors.redEdge, fontSize: 13, fontWeight: '800'},
+    insightCard: {
+      alignItems: 'center',
+      backgroundColor: colors.purpleSoft,
+      borderColor: colors.purple,
+      borderRadius: radii.lg,
+      borderWidth: 2,
+      flexDirection: 'row',
+      gap: spacing.md,
+      padding: spacing.lg,
+    },
+    insightEmoji: {color: colors.purple, fontSize: 30, fontWeight: '900'},
+    insightBody: {flex: 1},
+    insightTitle: {color: colors.text, fontSize: 14, fontWeight: '900'},
+    insightText: {
+      color: colors.textSecondary,
+      fontSize: 12,
+      fontWeight: '600',
+      lineHeight: 18,
+      marginTop: 3,
+    },
+  });

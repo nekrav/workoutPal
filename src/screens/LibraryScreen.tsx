@@ -20,7 +20,14 @@ import type {
   MuscleGroup,
   NewExercise,
 } from '../models';
-import {colors, radii, spacing, type} from '../theme';
+import {
+  useTheme,
+  useThemedStyles,
+  type ThemeColors,
+  radii,
+  spacing,
+  type,
+} from '../theme';
 import {formatMuscleGroup} from '../utils/format';
 import {
   levelLabel,
@@ -87,6 +94,8 @@ export function LibraryScreen({
   onStartExercise,
   onCreateExercise,
 }: LibraryScreenProps): JSX.Element {
+  const {colors, mode} = useTheme();
+  const styles = useThemedStyles(createStyles);
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<MuscleGroup | 'all'>('all');
   const [isAddModalVisible, setIsAddModalVisible] = useState(false);
@@ -189,6 +198,7 @@ export function LibraryScreen({
           <View>
             <Text style={styles.title}>Library</Text>
             <TextInput
+              keyboardAppearance={mode}
               accessibilityLabel="Search exercises"
               onChangeText={setSearch}
               placeholder="Search moves…"
@@ -451,6 +461,7 @@ export function LibraryScreen({
               showsVerticalScrollIndicator={false}>
               <Text style={styles.inputLabel}>Name</Text>
               <TextInput
+                keyboardAppearance={mode}
                 accessibilityLabel="Exercise name input"
                 onChangeText={value => updateForm('name', value)}
                 placeholder="Desk Shoulder Opener"
@@ -461,6 +472,7 @@ export function LibraryScreen({
 
               <Text style={styles.inputLabel}>Duration (minutes)</Text>
               <TextInput
+                keyboardAppearance={mode}
                 accessibilityLabel="Exercise duration input"
                 keyboardType="number-pad"
                 onChangeText={value => updateForm('durationMinutes', value)}
@@ -472,6 +484,7 @@ export function LibraryScreen({
 
               <Text style={styles.inputLabel}>What does it help with?</Text>
               <TextInput
+                keyboardAppearance={mode}
                 accessibilityLabel="Exercise description input"
                 multiline
                 onChangeText={value => updateForm('description', value)}
@@ -483,6 +496,7 @@ export function LibraryScreen({
 
               <Text style={styles.inputLabel}>Steps (one per line)</Text>
               <TextInput
+                keyboardAppearance={mode}
                 accessibilityLabel="Exercise steps input"
                 multiline
                 onChangeText={value => updateForm('steps', value)}
@@ -526,368 +540,370 @@ export function LibraryScreen({
   );
 }
 
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
-  content: {
-    paddingBottom: 140,
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.lg,
-  },
-  title: {
-    ...type.hero,
-    color: colors.text,
-    marginBottom: spacing.md,
-  },
-  searchInput: {
-    backgroundColor: colors.backgroundAlt,
-    borderColor: colors.border,
-    borderRadius: radii.lg,
-    borderWidth: 2,
-    color: colors.text,
-    fontSize: 16,
-    fontWeight: '600',
-    marginBottom: spacing.md,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: 12,
-  },
-  filterRow: {
-    gap: spacing.sm,
-    paddingBottom: spacing.lg,
-  },
-  exerciseCard: {
-    alignItems: 'center',
-    borderColor: colors.border,
-    borderRadius: radii.lg,
-    borderWidth: 2,
-    flexDirection: 'row',
-    gap: spacing.md,
-    marginBottom: spacing.md,
-    padding: spacing.lg,
-  },
-  exerciseCardBody: {
-    flex: 1,
-    gap: spacing.xs,
-  },
-  exerciseName: {
-    color: colors.text,
-    flexShrink: 1,
-    fontSize: 16,
-    fontWeight: '800',
-  },
-  exerciseTitleRow: {
-    alignItems: 'center',
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: spacing.sm,
-  },
-  levelBadge: {
-    backgroundColor: colors.purpleSoft,
-    borderColor: colors.purple,
-    borderRadius: radii.pill,
-    borderWidth: 1,
-    color: colors.text,
-    fontSize: 11,
-    fontWeight: '900',
-    overflow: 'hidden',
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 3,
-  },
-  exerciseDescription: {
-    color: colors.textSecondary,
-    fontSize: 13,
-    fontWeight: '500',
-    lineHeight: 19,
-  },
-  pillRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: spacing.xs,
-    marginTop: spacing.xs,
-  },
-  progressionText: {
-    color: colors.blueEdge,
-    fontSize: 12,
-    fontWeight: '800',
-    lineHeight: 17,
-    marginTop: spacing.xs,
-  },
-  safetyText: {
-    color: colors.redEdge,
-    fontSize: 12,
-    fontWeight: '800',
-    lineHeight: 17,
-  },
-  masteryMiniText: {
-    color: colors.goldEdge,
-    fontSize: 12,
-    fontWeight: '900',
-    lineHeight: 17,
-  },
-  durationBadge: {
-    alignItems: 'center',
-    backgroundColor: colors.primarySoft,
-    borderColor: colors.primary,
-    borderRadius: 999,
-    borderWidth: 2,
-    height: 48,
-    justifyContent: 'center',
-    width: 48,
-  },
-  durationBadgeText: {
-    color: colors.primaryEdge,
-    fontSize: 14,
-    fontWeight: '900',
-  },
-  cardChevron: {
-    color: colors.textMuted,
-    fontSize: 24,
-    fontWeight: '900',
-  },
-  emptyState: {
-    alignItems: 'center',
-    paddingVertical: spacing.xxl,
-  },
-  emptyStateTitle: {
-    ...type.heading,
-    color: colors.text,
-    marginBottom: spacing.xs,
-  },
-  emptyStateText: {
-    color: colors.textSecondary,
-    fontSize: 14,
-    fontWeight: '500',
-    textAlign: 'center',
-  },
-  fab: {
-    alignItems: 'center',
-    backgroundColor: colors.blue,
-    borderColor: colors.blueEdge,
-    borderRadius: 999,
-    borderWidth: 2,
-    bottom: 96,
-    elevation: 4,
-    height: 56,
-    justifyContent: 'center',
-    position: 'absolute',
-    right: spacing.lg,
-    shadowColor: colors.blueEdge,
-    shadowOffset: {width: 0, height: 4},
-    shadowOpacity: 0.3,
-    shadowRadius: 6,
-    width: 56,
-  },
-  fabText: {
-    color: colors.white,
-    fontSize: 26,
-    fontWeight: '900',
-  },
-  modalOverlay: {
-    backgroundColor: 'rgba(75, 75, 75, 0.45)',
-    flex: 1,
-    justifyContent: 'flex-end',
-  },
-  modalSheet: {
-    backgroundColor: colors.background,
-    borderTopLeftRadius: radii.xl,
-    borderTopRightRadius: radii.xl,
-    maxHeight: '88%',
-    paddingTop: spacing.lg,
-  },
-  modalHeader: {
-    alignItems: 'center',
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    paddingBottom: spacing.md,
-    paddingHorizontal: spacing.xl,
-  },
-  modalTitle: {
-    ...type.title,
-    color: colors.text,
-  },
-  modalClose: {
-    color: colors.textMuted,
-    fontSize: 22,
-    fontWeight: '800',
-  },
-  detailTitleWrap: {
-    flex: 1,
-    gap: spacing.xs,
-    paddingRight: spacing.md,
-  },
-  detailLevelBadge: {
-    alignSelf: 'flex-start',
-    backgroundColor: colors.purpleSoft,
-    borderColor: colors.purple,
-    borderRadius: radii.pill,
-    borderWidth: 1,
-    color: colors.text,
-    fontSize: 11,
-    fontWeight: '900',
-    overflow: 'hidden',
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 3,
-  },
-  detailContent: {
-    paddingBottom: spacing.xl,
-    paddingHorizontal: spacing.xl,
-  },
-  detailDescription: {
-    color: colors.textSecondary,
-    fontSize: 15,
-    fontWeight: '600',
-    lineHeight: 22,
-    marginBottom: spacing.lg,
-  },
-  detailMetaRow: {
-    flexDirection: 'row',
-    gap: spacing.md,
-    marginBottom: spacing.lg,
-  },
-  detailMetaTile: {
-    backgroundColor: colors.blueSoft,
-    borderColor: colors.blue,
-    borderRadius: radii.md,
-    borderWidth: 2,
-    flex: 1,
-    padding: spacing.md,
-  },
-  detailMetaValue: {
-    color: colors.text,
-    fontSize: 18,
-    fontWeight: '900',
-  },
-  detailMetaLabel: {
-    color: colors.textSecondary,
-    fontSize: 11,
-    fontWeight: '900',
-    textTransform: 'uppercase',
-  },
-  detailSectionTitle: {
-    color: colors.text,
-    fontSize: 16,
-    fontWeight: '900',
-    marginBottom: spacing.sm,
-    marginTop: spacing.lg,
-  },
-  stepRow: {
-    alignItems: 'flex-start',
-    flexDirection: 'row',
-    gap: spacing.md,
-    marginBottom: spacing.sm,
-  },
-  stepNumber: {
-    backgroundColor: colors.primarySoft,
-    borderColor: colors.primary,
-    borderRadius: radii.pill,
-    borderWidth: 2,
-    color: colors.primaryEdge,
-    fontSize: 12,
-    fontWeight: '900',
-    overflow: 'hidden',
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 2,
-  },
-  stepText: {
-    color: colors.text,
-    flex: 1,
-    fontSize: 14,
-    fontWeight: '700',
-    lineHeight: 20,
-  },
-  variantCard: {
-    backgroundColor: colors.backgroundAlt,
-    borderColor: colors.border,
-    borderRadius: radii.md,
-    borderWidth: 2,
-    marginBottom: spacing.sm,
-    padding: spacing.md,
-  },
-  variantLabel: {
-    color: colors.blueEdge,
-    fontSize: 11,
-    fontWeight: '900',
-    marginBottom: 2,
-    textTransform: 'uppercase',
-  },
-  variantText: {
-    color: colors.text,
-    fontSize: 14,
-    fontWeight: '800',
-  },
-  safetyBullet: {
-    color: colors.redEdge,
-    fontSize: 13,
-    fontWeight: '800',
-    lineHeight: 19,
-  },
-  masteryCard: {
-    backgroundColor: colors.goldSoft,
-    borderColor: colors.gold,
-    borderRadius: radii.md,
-    borderWidth: 2,
-    gap: spacing.xs,
-    padding: spacing.md,
-  },
-  masteryValue: {
-    color: colors.text,
-    fontSize: 18,
-    fontWeight: '900',
-  },
-  masteryText: {
-    color: colors.goldEdge,
-    fontSize: 14,
-    fontWeight: '900',
-    lineHeight: 20,
-  },
-  masteryMetaText: {
-    color: colors.textSecondary,
-    fontSize: 12,
-    fontWeight: '800',
-  },
-  modalContent: {
-    paddingBottom: spacing.xl,
-    paddingHorizontal: spacing.xl,
-  },
-  inputLabel: {
-    color: colors.textSecondary,
-    fontSize: 13,
-    fontWeight: '800',
-    letterSpacing: 0.4,
-    marginBottom: spacing.xs,
-    marginTop: spacing.md,
-    textTransform: 'uppercase',
-  },
-  textInput: {
-    backgroundColor: colors.backgroundAlt,
-    borderColor: colors.border,
-    borderRadius: radii.md,
-    borderWidth: 2,
-    color: colors.text,
-    fontSize: 16,
-    fontWeight: '600',
-    paddingHorizontal: spacing.md,
-    paddingVertical: 10,
-  },
-  multilineInput: {
-    minHeight: 72,
-    textAlignVertical: 'top',
-  },
-  muscleGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: spacing.sm,
-  },
-  errorText: {
-    color: colors.redEdge,
-    fontSize: 14,
-    fontWeight: '700',
-    marginTop: spacing.md,
-  },
-  modalFooter: {
-    borderTopColor: colors.border,
-    borderTopWidth: 2,
-    padding: spacing.lg,
-  },
-});
+const createStyles = (colors: ThemeColors) =>
+  StyleSheet.create({
+    container: {
+      flex: 1,
+    },
+    content: {
+      paddingBottom: 140,
+      paddingHorizontal: spacing.lg,
+      paddingTop: spacing.lg,
+    },
+    title: {
+      ...type.hero,
+      color: colors.text,
+      marginBottom: spacing.md,
+    },
+    searchInput: {
+      backgroundColor: colors.backgroundAlt,
+      borderColor: colors.border,
+      borderRadius: radii.lg,
+      borderWidth: 2,
+      color: colors.text,
+      fontSize: 16,
+      fontWeight: '600',
+      marginBottom: spacing.md,
+      paddingHorizontal: spacing.lg,
+      paddingVertical: 12,
+    },
+    filterRow: {
+      gap: spacing.sm,
+      paddingBottom: spacing.lg,
+    },
+    exerciseCard: {
+      alignItems: 'center',
+      borderColor: colors.border,
+      borderRadius: radii.lg,
+      borderWidth: 2,
+      flexDirection: 'row',
+      gap: spacing.md,
+      marginBottom: spacing.md,
+      padding: spacing.lg,
+    },
+    exerciseCardBody: {
+      flex: 1,
+      gap: spacing.xs,
+    },
+    exerciseName: {
+      color: colors.text,
+      flexShrink: 1,
+      fontSize: 16,
+      fontWeight: '800',
+    },
+    exerciseTitleRow: {
+      alignItems: 'center',
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      gap: spacing.sm,
+    },
+    levelBadge: {
+      backgroundColor: colors.purpleSoft,
+      borderColor: colors.purple,
+      borderRadius: radii.pill,
+      borderWidth: 1,
+      color: colors.text,
+      fontSize: 11,
+      fontWeight: '900',
+      overflow: 'hidden',
+      paddingHorizontal: spacing.sm,
+      paddingVertical: 3,
+    },
+    exerciseDescription: {
+      color: colors.textSecondary,
+      fontSize: 13,
+      fontWeight: '500',
+      lineHeight: 19,
+    },
+    pillRow: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      gap: spacing.xs,
+      marginTop: spacing.xs,
+    },
+    progressionText: {
+      color: colors.blueEdge,
+      fontSize: 12,
+      fontWeight: '800',
+      lineHeight: 17,
+      marginTop: spacing.xs,
+    },
+    safetyText: {
+      color: colors.redEdge,
+      fontSize: 12,
+      fontWeight: '800',
+      lineHeight: 17,
+    },
+    masteryMiniText: {
+      color: colors.goldEdge,
+      fontSize: 12,
+      fontWeight: '900',
+      lineHeight: 17,
+    },
+    durationBadge: {
+      alignItems: 'center',
+      backgroundColor: colors.primarySoft,
+      borderColor: colors.primary,
+      borderRadius: 999,
+      borderWidth: 2,
+      height: 48,
+      justifyContent: 'center',
+      width: 48,
+    },
+    durationBadgeText: {
+      color: colors.primaryEdge,
+      fontSize: 14,
+      fontWeight: '900',
+    },
+    cardChevron: {
+      color: colors.textMuted,
+      fontSize: 24,
+      fontWeight: '900',
+    },
+    emptyState: {
+      alignItems: 'center',
+      paddingVertical: spacing.xxl,
+    },
+    emptyStateTitle: {
+      ...type.heading,
+      color: colors.text,
+      marginBottom: spacing.xs,
+    },
+    emptyStateText: {
+      color: colors.textSecondary,
+      fontSize: 14,
+      fontWeight: '500',
+      textAlign: 'center',
+    },
+    fab: {
+      alignItems: 'center',
+      backgroundColor: colors.blue,
+      borderColor: colors.blueEdge,
+      borderRadius: 999,
+      borderWidth: 2,
+      // The screen ends at the tab bar's top edge; do not add its height again.
+      bottom: 10,
+      elevation: 4,
+      height: 56,
+      justifyContent: 'center',
+      position: 'absolute',
+      right: spacing.lg,
+      shadowColor: colors.blueEdge,
+      shadowOffset: {width: 0, height: 4},
+      shadowOpacity: 0.3,
+      shadowRadius: 6,
+      width: 56,
+    },
+    fabText: {
+      color: colors.onAccent,
+      fontSize: 26,
+      fontWeight: '900',
+    },
+    modalOverlay: {
+      backgroundColor: 'rgba(75, 75, 75, 0.45)',
+      flex: 1,
+      justifyContent: 'flex-end',
+    },
+    modalSheet: {
+      backgroundColor: colors.background,
+      borderTopLeftRadius: radii.xl,
+      borderTopRightRadius: radii.xl,
+      maxHeight: '88%',
+      paddingTop: spacing.lg,
+    },
+    modalHeader: {
+      alignItems: 'center',
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      paddingBottom: spacing.md,
+      paddingHorizontal: spacing.xl,
+    },
+    modalTitle: {
+      ...type.title,
+      color: colors.text,
+    },
+    modalClose: {
+      color: colors.textMuted,
+      fontSize: 22,
+      fontWeight: '800',
+    },
+    detailTitleWrap: {
+      flex: 1,
+      gap: spacing.xs,
+      paddingRight: spacing.md,
+    },
+    detailLevelBadge: {
+      alignSelf: 'flex-start',
+      backgroundColor: colors.purpleSoft,
+      borderColor: colors.purple,
+      borderRadius: radii.pill,
+      borderWidth: 1,
+      color: colors.text,
+      fontSize: 11,
+      fontWeight: '900',
+      overflow: 'hidden',
+      paddingHorizontal: spacing.sm,
+      paddingVertical: 3,
+    },
+    detailContent: {
+      paddingBottom: spacing.xl,
+      paddingHorizontal: spacing.xl,
+    },
+    detailDescription: {
+      color: colors.textSecondary,
+      fontSize: 15,
+      fontWeight: '600',
+      lineHeight: 22,
+      marginBottom: spacing.lg,
+    },
+    detailMetaRow: {
+      flexDirection: 'row',
+      gap: spacing.md,
+      marginBottom: spacing.lg,
+    },
+    detailMetaTile: {
+      backgroundColor: colors.blueSoft,
+      borderColor: colors.blue,
+      borderRadius: radii.md,
+      borderWidth: 2,
+      flex: 1,
+      padding: spacing.md,
+    },
+    detailMetaValue: {
+      color: colors.text,
+      fontSize: 18,
+      fontWeight: '900',
+    },
+    detailMetaLabel: {
+      color: colors.textSecondary,
+      fontSize: 11,
+      fontWeight: '900',
+      textTransform: 'uppercase',
+    },
+    detailSectionTitle: {
+      color: colors.text,
+      fontSize: 16,
+      fontWeight: '900',
+      marginBottom: spacing.sm,
+      marginTop: spacing.lg,
+    },
+    stepRow: {
+      alignItems: 'flex-start',
+      flexDirection: 'row',
+      gap: spacing.md,
+      marginBottom: spacing.sm,
+    },
+    stepNumber: {
+      backgroundColor: colors.primarySoft,
+      borderColor: colors.primary,
+      borderRadius: radii.pill,
+      borderWidth: 2,
+      color: colors.primaryEdge,
+      fontSize: 12,
+      fontWeight: '900',
+      overflow: 'hidden',
+      paddingHorizontal: spacing.sm,
+      paddingVertical: 2,
+    },
+    stepText: {
+      color: colors.text,
+      flex: 1,
+      fontSize: 14,
+      fontWeight: '700',
+      lineHeight: 20,
+    },
+    variantCard: {
+      backgroundColor: colors.backgroundAlt,
+      borderColor: colors.border,
+      borderRadius: radii.md,
+      borderWidth: 2,
+      marginBottom: spacing.sm,
+      padding: spacing.md,
+    },
+    variantLabel: {
+      color: colors.blueEdge,
+      fontSize: 11,
+      fontWeight: '900',
+      marginBottom: 2,
+      textTransform: 'uppercase',
+    },
+    variantText: {
+      color: colors.text,
+      fontSize: 14,
+      fontWeight: '800',
+    },
+    safetyBullet: {
+      color: colors.redEdge,
+      fontSize: 13,
+      fontWeight: '800',
+      lineHeight: 19,
+    },
+    masteryCard: {
+      backgroundColor: colors.goldSoft,
+      borderColor: colors.gold,
+      borderRadius: radii.md,
+      borderWidth: 2,
+      gap: spacing.xs,
+      padding: spacing.md,
+    },
+    masteryValue: {
+      color: colors.text,
+      fontSize: 18,
+      fontWeight: '900',
+    },
+    masteryText: {
+      color: colors.goldEdge,
+      fontSize: 14,
+      fontWeight: '900',
+      lineHeight: 20,
+    },
+    masteryMetaText: {
+      color: colors.textSecondary,
+      fontSize: 12,
+      fontWeight: '800',
+    },
+    modalContent: {
+      paddingBottom: spacing.xl,
+      paddingHorizontal: spacing.xl,
+    },
+    inputLabel: {
+      color: colors.textSecondary,
+      fontSize: 13,
+      fontWeight: '800',
+      letterSpacing: 0.4,
+      marginBottom: spacing.xs,
+      marginTop: spacing.md,
+      textTransform: 'uppercase',
+    },
+    textInput: {
+      backgroundColor: colors.backgroundAlt,
+      borderColor: colors.border,
+      borderRadius: radii.md,
+      borderWidth: 2,
+      color: colors.text,
+      fontSize: 16,
+      fontWeight: '600',
+      paddingHorizontal: spacing.md,
+      paddingVertical: 10,
+    },
+    multilineInput: {
+      minHeight: 72,
+      textAlignVertical: 'top',
+    },
+    muscleGrid: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      gap: spacing.sm,
+    },
+    errorText: {
+      color: colors.redEdge,
+      fontSize: 14,
+      fontWeight: '700',
+      marginTop: spacing.md,
+    },
+    modalFooter: {
+      borderTopColor: colors.border,
+      borderTopWidth: 2,
+      padding: spacing.lg,
+    },
+  });

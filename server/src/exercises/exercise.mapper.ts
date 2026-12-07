@@ -23,5 +23,12 @@ export function toExerciseDto(exercise: Exercise): ExerciseDto {
     dto.notes = exercise.notes;
   }
 
+  if (exercise.difficultyLevel != null)
+    dto.difficultyLevel = exercise.difficultyLevel;
+  if (exercise.regressionId != null) dto.regressionId = exercise.regressionId;
+  if (exercise.progressionId != null)
+    dto.progressionId = exercise.progressionId;
+  if (exercise.contraindications != null)
+    dto.contraindications = exercise.contraindications;
   return dto;
 }

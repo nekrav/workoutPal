@@ -21,6 +21,15 @@ export class AdminUserDto {
   @ApiProperty({ enum: ['active', 'suspended'] })
   status!: UserStatus;
 
+  @ApiProperty({
+    description:
+      'Whether the email address has been confirmed. Unverified accounts are hidden from the leaderboard.',
+  })
+  emailVerified!: boolean;
+
+  @ApiProperty({ nullable: true, type: String })
+  emailVerifiedAt!: string | null;
+
   @ApiProperty()
   createdAt!: string;
 
@@ -34,6 +43,8 @@ export class AdminUserDto {
       displayName: user.displayName,
       role: user.role,
       status: user.status,
+      emailVerified: user.emailVerifiedAt != null,
+      emailVerifiedAt: user.emailVerifiedAt?.toISOString() ?? null,
       createdAt: user.createdAt.toISOString(),
       updatedAt: user.updatedAt.toISOString(),
     };

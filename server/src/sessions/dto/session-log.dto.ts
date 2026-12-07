@@ -4,6 +4,7 @@ import { SessionStatus } from '../../common/domain/types';
 
 /** Response shape — identical to the mobile `SessionLog` model. */
 export class SessionLogDto {
+  quantity?: number | null;
   @ApiProperty()
   id!: string;
 

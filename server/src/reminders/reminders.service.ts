@@ -37,6 +37,8 @@ export class RemindersService {
     if (entity.exerciseId != null) {
       dto.exerciseId = entity.exerciseId;
     }
+    if (entity.exerciseIds !== null && entity.exerciseIds !== undefined)
+      dto.exerciseIds = entity.exerciseIds;
     return dto;
   }
 
@@ -65,6 +67,7 @@ export class RemindersService {
       mode: dto.mode,
       exerciseId: dto.mode === 'exercise' ? (dto.exerciseId ?? null) : null,
       enabled: dto.enabled,
+      exerciseIds: dto.exerciseIds ?? null,
     });
 
     return this.toDto(await this.reminders.save(entity));
@@ -90,6 +93,7 @@ export class RemindersService {
     if (dto.exerciseId !== undefined)
       entity.exerciseId = dto.exerciseId ?? null;
     if (dto.enabled !== undefined) entity.enabled = dto.enabled;
+    if (dto.exerciseIds !== undefined) entity.exerciseIds = dto.exerciseIds;
 
     // "random" mode never carries an exercise reference.
     if (entity.mode === 'random') {
@@ -138,15 +142,31 @@ export class RemindersService {
   /** When in exercise mode, the referenced exercise must be visible to the user. */
   private async assertExerciseValid(
     userId: string,
-    plan: { mode: string; exerciseId?: string | null },
+    plan: {
+      mode: string;
+      exerciseId?: string | null;
+      exerciseIds?: string[] | null;
+    },
   ): Promise<void> {
-    if (plan.mode !== 'exercise' || !plan.exerciseId) {
-      return;
-    }
+    if (plan.mode === 'exercise' && !plan.exerciseId)
+      throw new BadRequestException('Exercise mode requires exerciseId.');
+    if (plan.mode === 'ordered' && !plan.exerciseIds?.length)
+      throw new BadRequestException(
+        'Ordered mode requires a nonempty exercise list.',
+      );
+    const ids = [
+      ...new Set([
+        ...(plan.exerciseIds ?? []),
+        ...(plan.mode === 'exercise' && plan.exerciseId
+          ? [plan.exerciseId]
+          : []),
+      ]),
+    ];
+    if (!ids.length) return;
 
     const exists = await this.exercises
       .createQueryBuilder('exercise')
-      .where('exercise.id = :id', { id: plan.exerciseId })
+      .where('exercise.id IN (:...ids)', { ids })
       .andWhere(
         new Brackets((qb) => {
           qb.where('exercise.owner_id IS NULL').orWhere(
@@ -155,9 +175,9 @@ export class RemindersService {
           );
         }),
       )
-      .getExists();
+      .getCount();
 
-    if (!exists) {
+    if (exists !== ids.length) {
       throw new BadRequestException(
         `Unknown or inaccessible exercise: ${plan.exerciseId}.`,
       );

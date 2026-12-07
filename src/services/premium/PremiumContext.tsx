@@ -4,6 +4,7 @@ import React, {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from 'react';
 import {Platform} from 'react-native';
@@ -26,20 +27,36 @@ import {OFFLINE_ADMIN_ACCOUNT_ID, USE_MOCK_BACKEND} from '../api/authApi';
 import {fetchPremiumEntitlement, verifyPremiumPurchase} from './premiumApi';
 import {
   hasLifetimePurchase,
-  PREMIUM_PRODUCT_ID,
+  isCancelledPurchaseError,
+  isPendingPurchase,
+  premiumProductId,
   premiumStorageKey,
   resolvePremiumStatus,
 } from './premiumRules';
 
 type PremiumStatus = 'signedOut' | 'loading' | 'free' | 'premium';
+export type PremiumStoreStatus =
+  | 'disconnected'
+  | 'connecting'
+  | 'available'
+  | 'unavailable';
+export type PremiumOperation =
+  | 'idle'
+  | 'purchasing'
+  | 'pending'
+  | 'restoring'
+  | 'verifying';
 
 type PremiumContextValue = {
   status: PremiumStatus;
   isPremium: boolean;
   localizedPrice: string | null;
+  storeStatus: PremiumStoreStatus;
+  operation: PremiumOperation;
   error: string | null;
   purchase: () => Promise<void>;
   restore: () => Promise<void>;
+  retryStore: () => void;
 };
 
 const PremiumContext = createContext<PremiumContextValue | null>(null);
@@ -56,18 +73,36 @@ export function PremiumProvider({
   children: React.ReactNode;
 }): JSX.Element {
   const {status: authStatus, account} = useAuth();
+  const productId = premiumProductId(
+    Platform.OS === 'ios' ? 'ios' : 'android',
+  );
   const [status, setStatus] = useState<PremiumStatus>('signedOut');
   const [product, setProduct] = useState<Product | null>(null);
+  const [storeStatus, setStoreStatus] =
+    useState<PremiumStoreStatus>('disconnected');
+  const [operation, setOperationState] = useState<PremiumOperation>('idle');
+  const operationRef = useRef<PremiumOperation>('idle');
+  const [storeAttempt, setStoreAttempt] = useState(0);
   const [error, setError] = useState<string | null>(null);
+
+  const setOperation = useCallback((next: PremiumOperation) => {
+    operationRef.current = next;
+    setOperationState(next);
+  }, []);
 
   const persistEntitlement = useCallback(
     async (purchase: Purchase): Promise<void> => {
-      if (!account || purchase.productId !== PREMIUM_PRODUCT_ID) {
+      if (!account || purchase.productId !== productId) {
         return;
       }
 
       const verified = await verifyPremiumPurchase(purchase);
-      if (!verified.active) {
+      const expectedPlatform = Platform.OS === 'ios' ? 'ios' : 'android';
+      if (
+        !verified.active ||
+        verified.productId !== productId ||
+        verified.platform !== expectedPlatform
+      ) {
         throw new Error('The store purchase could not be verified.');
       }
 
@@ -77,13 +112,15 @@ export function PremiumProvider({
       setStatus('premium');
       setError(null);
     },
-    [account],
+    [account, productId],
   );
 
   useEffect(() => {
     if (authStatus !== 'signedIn' || !account) {
       setStatus('signedOut');
       setProduct(null);
+      setStoreStatus('disconnected');
+      setOperation('idle');
       setError(null);
       return;
     }
@@ -96,6 +133,9 @@ export function PremiumProvider({
 
     async function connect() {
       setStatus('loading');
+      setStoreStatus('connecting');
+      setProduct(null);
+      setError(null);
       try {
         const [cached, backend] = await Promise.all([
           USE_MOCK_BACKEND
@@ -115,39 +155,77 @@ export function PremiumProvider({
         }
 
         connected = await initConnection();
-        if (!connected || !mounted) {
+        if (!mounted) {
+          return;
+        }
+        if (!connected) {
+          setStoreStatus('unavailable');
+          setError('The store is unavailable right now. Please try again.');
           return;
         }
 
         purchaseSubscription = purchaseUpdatedListener(async purchase => {
-          if (purchase.productId !== PREMIUM_PRODUCT_ID) {
+          if (purchase.productId !== productId) {
+            return;
+          }
+          if (isPendingPurchase(purchase)) {
+            if (mounted) {
+              setOperation('pending');
+              setError(null);
+            }
             return;
           }
           try {
+            if (mounted) {
+              setOperation('verifying');
+              setError(null);
+            }
             await persistEntitlement(purchase);
             await finishTransaction({purchase, isConsumable: false});
+            if (mounted) {
+              setOperation('idle');
+            }
           } catch (purchaseError) {
             if (mounted) {
+              setOperation('idle');
               setError(friendlyStoreError(purchaseError));
             }
           }
         });
         errorSubscription = purchaseErrorListener(purchaseError => {
-          if (mounted && purchaseError.code !== 'E_USER_CANCELLED') {
-            setError(purchaseError.message);
+          if (!mounted) {
+            return;
           }
+          if (purchaseError.code === 'E_DEFERRED_PAYMENT') {
+            setOperation('pending');
+            setError(null);
+            return;
+          }
+          setOperation('idle');
+          setError(
+            isCancelledPurchaseError(purchaseError)
+              ? null
+              : purchaseError.message,
+          );
         });
 
-        const products = await getProducts({skus: [PREMIUM_PRODUCT_ID]});
+        const products = await getProducts({skus: [productId]});
         if (mounted) {
-          setProduct(
-            products.find(item => item.productId === PREMIUM_PRODUCT_ID) ??
-              null,
-          );
+          const lifetimeProduct =
+            products.find(item => item.productId === productId) ??
+            null;
+          setProduct(lifetimeProduct);
+          setStoreStatus(lifetimeProduct ? 'available' : 'unavailable');
+          if (!lifetimeProduct) {
+            setError(
+              'RepBreak Premium is not available from the store right now. Please try again.',
+            );
+          }
         }
       } catch (connectionError) {
         if (mounted) {
           setStatus(current => (current === 'premium' ? current : 'free'));
+          setStoreStatus('unavailable');
           setError(friendlyStoreError(connectionError));
         }
       }
@@ -163,74 +241,118 @@ export function PremiumProvider({
         endConnection().catch(() => undefined);
       }
     };
-  }, [account, authStatus, persistEntitlement]);
+  }, [
+    account,
+    authStatus,
+    persistEntitlement,
+    productId,
+    setOperation,
+    storeAttempt,
+  ]);
 
   const purchase = useCallback(async () => {
     if (!account) {
       throw new Error('Create or sign in to an account first.');
     }
+    if (operationRef.current !== 'idle') {
+      return;
+    }
+    if (!product || storeStatus !== 'available') {
+      setError('RepBreak Premium is not available from the store right now.');
+      return;
+    }
     setError(null);
+    setOperation('purchasing');
     try {
       if (Platform.OS === 'android') {
         await requestPurchase({
-          skus: [PREMIUM_PRODUCT_ID],
+          skus: [productId],
           obfuscatedAccountIdAndroid: account.id,
         });
       } else {
         await requestPurchase({
-          sku: PREMIUM_PRODUCT_ID,
+          sku: productId,
           andDangerouslyFinishTransactionAutomaticallyIOS: false,
         });
       }
     } catch (purchaseError) {
-      const message = friendlyStoreError(purchaseError);
-      if (!message.toLowerCase().includes('cancel')) {
-        setError(message);
-      }
+      setOperation('idle');
+      setError(
+        isCancelledPurchaseError(purchaseError)
+          ? null
+          : friendlyStoreError(purchaseError),
+      );
     }
-  }, [account]);
+  }, [account, product, productId, setOperation, storeStatus]);
 
   const restore = useCallback(async () => {
     if (!account) {
       throw new Error('Create or sign in to an account first.');
     }
+    if (operationRef.current !== 'idle') {
+      return;
+    }
     setError(null);
+    setOperation('restoring');
     try {
       const purchases = await getAvailablePurchases({
         onlyIncludeActiveItems: true,
         automaticallyFinishRestoredTransactions: false,
       });
-      if (!hasLifetimePurchase(purchases)) {
+      if (!hasLifetimePurchase(purchases, productId)) {
         setError(
-          'No WorkoutPal Premium purchase was found for this store account.',
+          'No RepBreak Premium purchase was found for this store account.',
         );
+        setOperation('idle');
         return;
       }
       const premiumPurchase = purchases.find(
-        item => item.productId === PREMIUM_PRODUCT_ID,
+        item => item.productId === productId,
       );
       if (premiumPurchase) {
+        setOperation('verifying');
         await persistEntitlement(premiumPurchase);
         await finishTransaction({
           purchase: premiumPurchase,
           isConsumable: false,
         });
       }
+      setOperation('idle');
     } catch (restoreError) {
+      setOperation('idle');
       setError(friendlyStoreError(restoreError));
     }
-  }, [account, persistEntitlement]);
+  }, [account, persistEntitlement, productId, setOperation]);
+
+  const retryStore = useCallback(() => {
+    if (operationRef.current !== 'idle') {
+      return;
+    }
+    setStoreAttempt(attempt => attempt + 1);
+  }, []);
 
   const value = useMemo<PremiumContextValue>(
     () => ({
       status,
       isPremium: status === 'premium',
       localizedPrice: product?.localizedPrice ?? null,
+      storeStatus,
+      operation,
       error,
       purchase,
       restore,
+      retryStore,
     }),
-    [error, product, purchase, restore, status],
+    [
+      error,
+      operation,
+      product,
+      purchase,
+      restore,
+      retryStore,
+      status,
+      storeStatus,
+    ],
   );
 
   return (

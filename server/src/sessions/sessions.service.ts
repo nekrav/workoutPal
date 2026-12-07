@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 
@@ -30,6 +30,7 @@ export class SessionsService {
       exerciseName: entity.exerciseName,
       plannedSeconds: entity.plannedSeconds,
       actualSeconds: entity.actualSeconds,
+      ...(entity.quantity != null ? { quantity: entity.quantity } : {}),
       xp: entity.xp,
       score: entity.score,
       status: entity.status,
@@ -41,8 +42,21 @@ export class SessionsService {
 
   /** Records a session, computing XP/points if the client did not supply them. */
   async log(userId: string, dto: CreateSessionDto): Promise<SessionLogDto> {
-    const xp = dto.xp ?? xpForSession(dto.actualSeconds).xp;
-    const score = dto.score ?? scoreForSession(dto.actualSeconds);
+    const elapsed =
+      (Date.parse(dto.completedAt) - Date.parse(dto.startedAt)) / 1000;
+    if (
+      !Number.isFinite(elapsed) ||
+      elapsed < 0 ||
+      dto.actualSeconds > elapsed + 5 ||
+      dto.actualSeconds > 86400 ||
+      Date.parse(dto.completedAt) > Date.now() + 300000
+    ) {
+      throw new BadRequestException('Invalid session timing.');
+    }
+    const completed = dto.status === 'completed' && dto.actualSeconds > 0;
+    // Client XP (including local ad bonuses) is never trusted by the server.
+    const xp = completed ? xpForSession(dto.actualSeconds, () => 1).xp : 0;
+    const score = completed ? scoreForSession(dto.actualSeconds) : 0;
 
     const entity = this.sessions.create({
       id: createId('session'),
@@ -51,6 +65,7 @@ export class SessionsService {
       exerciseName: dto.exerciseName,
       plannedSeconds: dto.plannedSeconds,
       actualSeconds: dto.actualSeconds,
+      quantity: dto.quantity ?? null,
       xp,
       score,
       status: dto.status,
